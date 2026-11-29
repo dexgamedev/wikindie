@@ -41,6 +41,10 @@ const boardForPage = (page: Awaited<ReturnType<typeof readPage>>) =>
 
 const isGuestRequest = (req: Request) => req.user?.id === 'guest'
 
+// Guests only exist when the server runs in public-read mode, so threading this flag
+// through read helpers is a no-op for private instances.
+const guestOptions = (req: Request) => (isGuestRequest(req) ? { forGuest: true as const } : undefined)
+
 function redactBoardForGuest(board: KanbanBoard): KanbanBoard {
   return {
     columns: board.columns.map((column) => ({
@@ -99,8 +103,8 @@ function assertNoReservedLabels(board: ReturnType<typeof parseKanban>) {
   }
 }
 
-filesRouter.get('/tree', requirePermission('read'), async (_req, res) => {
-  res.json({ tree: await buildTree() })
+filesRouter.get('/tree', requirePermission('read'), async (req, res) => {
+  res.json({ tree: await buildTree(undefined, guestOptions(req)) })
 })
 
 filesRouter.get('/users', requirePermission('read'), async (req, res) => {
@@ -114,7 +118,7 @@ filesRouter.get('/users', requirePermission('read'), async (req, res) => {
 })
 
 filesRouter.get('/kanban/*path', requirePermission('read'), async (req, res) => {
-  const page = await readPage(joinedPath(req.params.path))
+  const page = await readPage(joinedPath(req.params.path), guestOptions(req))
   res.json(pageWithBoardForRequest(page, req))
 })
 
@@ -166,7 +170,7 @@ filesRouter.delete('/kanban-comments/*path', requirePermission('write'), async (
 })
 
 filesRouter.get('/page/*path/tasks', requirePermission('read'), async (req, res) => {
-  const overview = await readTaskOverview(joinedPath(req.params.path))
+  const overview = await readTaskOverview(joinedPath(req.params.path), guestOptions(req))
   if (!isGuestRequest(req)) {
     res.json(overview)
     return
@@ -183,7 +187,7 @@ filesRouter.get('/page/*path/tasks', requirePermission('read'), async (req, res)
 })
 
 filesRouter.get('/page/*path', requirePermission('read'), async (req, res) => {
-  const page = await readPage(joinedPath(req.params.path))
+  const page = await readPage(joinedPath(req.params.path), guestOptions(req))
   if (page.type === 'board') {
     res.json(pageWithBoardForRequest(page, req))
     return

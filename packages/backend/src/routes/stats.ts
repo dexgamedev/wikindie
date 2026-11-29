@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import matter from 'gray-matter'
 import { Router } from 'express'
-import { SPACE_DIR, isHiddenPage, isHiddenPageDirectory } from '../lib/files.js'
+import { SPACE_DIR, guestPageVisible, isHiddenPage, isHiddenPageDirectory } from '../lib/files.js'
 import { isDoneColumn, normalizeKanbanBoard, parseKanban, parseKanbanColumnMetadata, parseTaskIdSettings } from '../lib/kanban.js'
 
 export const statsRouter = Router()
@@ -52,7 +52,7 @@ async function collectImageStats(stats: WorkspaceStats) {
   }
 }
 
-async function collectStats(dir: string, stats: WorkspaceStats) {
+async function collectStats(dir: string, stats: WorkspaceStats, forGuest = false) {
   let entries
   try {
     entries = await fs.readdir(dir, { withFileTypes: true })
@@ -67,7 +67,7 @@ async function collectStats(dir: string, stats: WorkspaceStats) {
     if (entry.isDirectory()) {
       const rel = path.relative(SPACE_DIR, full).replaceAll(path.sep, '/')
       if (await isHiddenPageDirectory(rel)) continue
-      await collectStats(full, stats)
+      await collectStats(full, stats, forGuest)
       continue
     }
     if (!entry.isFile() || !entry.name.endsWith('.md')) continue
@@ -77,6 +77,7 @@ async function collectStats(dir: string, stats: WorkspaceStats) {
       const parsed = matter(raw)
       const rel = path.relative(SPACE_DIR, full).replaceAll(path.sep, '/')
       if (isHiddenPage(rel, parsed.data)) continue
+      if (forGuest && !(await guestPageVisible(rel, parsed.data))) continue
       stats.diskSizeBytes += fileStat.size
       if (parsed.data.kanban === true) {
         stats.totalBoards++
@@ -96,13 +97,14 @@ async function collectStats(dir: string, stats: WorkspaceStats) {
   }
 }
 
-export async function readWorkspaceStats() {
+export async function readWorkspaceStats(options?: { forGuest?: boolean }) {
   const stats: WorkspaceStats = { totalPages: 0, totalBoards: 0, totalTasks: 0, doneTasks: 0, archivedTasks: 0, diskSizeBytes: 0, imageCount: 0, imageDiskSizeBytes: 0 }
-  await Promise.all([collectStats(SPACE_DIR, stats), collectImageStats(stats)])
+  const forGuest = options?.forGuest === true
+  await Promise.all([collectStats(SPACE_DIR, stats, forGuest), collectImageStats(stats)])
   return stats
 }
 
-statsRouter.get('/', async (_req, res) => {
-  const stats = await readWorkspaceStats()
+statsRouter.get('/', async (req, res) => {
+  const stats = await readWorkspaceStats({ forGuest: req.user?.id === 'guest' })
   res.json({ stats })
 })

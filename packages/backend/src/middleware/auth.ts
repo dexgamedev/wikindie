@@ -13,7 +13,7 @@ declare global {
   }
 }
 
-const guestUser: SessionUser = { id: 'guest', username: 'Guest', role: 'readonly' }
+const guestUser: SessionUser = { id: 'guest', username: 'Guest', role: 'readonly', forGuest: true }
 
 export async function authenticateToken(token: string): Promise<SessionUser> {
   if (token.startsWith('wk_')) {

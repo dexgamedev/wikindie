@@ -48,9 +48,9 @@ function attachmentUrl(pageId: string, attachmentId: string, filename: string) {
   return `/api/attachments/${encodeURIComponent(pageId)}/${encodeURIComponent(attachmentId)}/${encodeURIComponent(filename)}`
 }
 
-async function assertPageExists(pageId: string) {
+async function assertPageExists(pageId: string, options?: { forGuest?: boolean }) {
   if (!isPageId(pageId)) throw new AppError(400, 'Invalid page id')
-  await readPageById(pageId)
+  await readPageById(pageId, options)
 }
 
 export async function writeAttachment(pageId: string, input: { filename: string; contentType?: string; data: Buffer }): Promise<AttachmentMeta> {
@@ -78,10 +78,11 @@ export async function writeAttachment(pageId: string, input: { filename: string;
   return meta
 }
 
-export async function readAttachment(pageId: string, attachmentId: string) {
+export async function readAttachment(pageId: string, attachmentId: string, options?: { forGuest?: boolean }) {
   assertAttachmentId(attachmentId)
-  // Don't serve attachments whose owning page has been deleted (throws 404).
-  await assertPageExists(pageId)
+  // Don't serve attachments whose owning page has been deleted (throws 404),
+  // or whose owning page is not public when the reader is a guest.
+  await assertPageExists(pageId, options)
 
   const dir = attachmentDir(pageId, attachmentId)
   let meta: AttachmentMeta

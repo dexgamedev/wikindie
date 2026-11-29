@@ -6,6 +6,7 @@ import { requirePermission } from '../middleware/permissions.js'
 export const attachmentsRouter = Router()
 
 const paramValue = (value: unknown) => (Array.isArray(value) ? value[0] : String(value ?? ''))
+const guestOptions = (req: { user?: { id?: string } }) => (req.user?.id === 'guest' ? { forGuest: true as const } : undefined)
 
 // Only render these in the browser. Everything else (HTML, SVG, XML, JS, ...)
 // is forced to download so it can't execute as a document on the app origin.
@@ -29,7 +30,7 @@ attachmentsRouter.post('/:pageId', requirePermission('write'), express.raw({ typ
 })
 
 attachmentsRouter.get('/:pageId/:attachmentId/:filename', requirePermission('read'), async (req, res) => {
-  const { meta, filePath } = await readAttachment(paramValue(req.params.pageId), paramValue(req.params.attachmentId))
+  const { meta, filePath } = await readAttachment(paramValue(req.params.pageId), paramValue(req.params.attachmentId), guestOptions(req))
   const disposition = SAFE_INLINE_TYPE.test(meta.contentType) ? 'inline' : 'attachment'
   res.setHeader('Content-Type', meta.contentType)
   res.setHeader('Content-Length', String(meta.size))

@@ -132,6 +132,36 @@ export async function isHiddenPageDirectory(relativeDirPath: string) {
   }
 }
 
+// Public-read mode: when the server runs with WIKINDIE_PUBLIC_READONLY, unauthenticated
+// visitors act as a guest whose reads are limited to pages that opted in with frontmatter
+// `public: true` (or that inherit the flag from a public ancestor). Guests never reach
+// these helpers with a truthy flag unless public mode is on, so instances without the
+// env var behave exactly as before.
+export function isPublicPage(frontmatter: Record<string, unknown>) {
+  return frontmatter.public === true
+}
+
+async function hasPublicAncestor(pagePath: string) {
+  const parts = normalizePagePath(pagePath).split('/').filter(Boolean)
+  for (let depth = 1; depth < parts.length; depth++) {
+    const ancestor = parts.slice(0, depth).join('/')
+    try {
+      const file = await readPageMarkdownByPath(pageToIndexPath(ancestor), false)
+      if (isPublicPage(file.frontmatter)) return true
+    } catch {
+      // No index file for this ancestor; keep walking up.
+    }
+  }
+  return false
+}
+
+export async function guestPageVisible(relativePath: string, frontmatter: Record<string, unknown>) {
+  if (isHiddenPage(relativePath, frontmatter)) return false
+  if (isPublicPage(frontmatter)) return true
+  return hasPublicAncestor(relativePath)
+}
+
+
 function withStablePageId(frontmatter: Record<string, unknown>, currentFrontmatter?: Record<string, unknown>) {
   const currentId = currentFrontmatter ? pageIdFromFrontmatter(currentFrontmatter) : undefined
   const requestedId = pageIdFromFrontmatter(frontmatter)
@@ -216,15 +246,17 @@ async function writeMarkdownByPath(relativePath: string, content: string, frontm
   await fs.writeFile(fullPath, body.trimEnd() + '\n', 'utf8')
 }
 
-export async function readPageMarkdownByPath(relativePath: string, persistId = true): Promise<MarkdownFile & { id: string }> {
+export async function readPageMarkdownByPath(relativePath: string, persistId = true, options?: { forGuest?: boolean }): Promise<MarkdownFile & { id: string }> {
   const file = await readMarkdownByPath(relativePath)
   const nextFrontmatter = withStablePageId(file.frontmatter)
+  if (options?.forGuest && !(await guestPageVisible(relativePath, nextFrontmatter))) throw notFound('Page not found')
   if (!persistId || nextFrontmatter.id === file.frontmatter.id) return { content: file.content, frontmatter: nextFrontmatter, id: String(nextFrontmatter.id) }
   // Reread under the lock, or parallel readers each persist a different id.
   return withFileLock(relativePath, async () => {
     const latest = await readMarkdownByPath(relativePath)
     const frontmatter = withStablePageId(latest.frontmatter)
     if (frontmatter.id !== latest.frontmatter.id) await writeMarkdownByPath(relativePath, latest.content, frontmatter)
+    if (options?.forGuest && !(await guestPageVisible(relativePath, frontmatter))) throw notFound('Page not found')
     return { content: latest.content, frontmatter, id: String(frontmatter.id) }
   })
 }
@@ -360,9 +392,9 @@ export async function writeMarkdown(
   return readMarkdown(relPath)
 }
 
-export async function readPage(pagePath: string): Promise<PageBundle> {
+export async function readPage(pagePath: string, options?: { forGuest?: boolean }): Promise<PageBundle> {
   const resolved = await resolvePageStoragePath(pagePath)
-  const page = await readPageMarkdownByPath(resolved.relativePath)
+  const page = await readPageMarkdownByPath(resolved.relativePath, true, options)
   const sections = parseSections(page.frontmatter)
   const pageDiskSizeBytes = await markdownFileSize(resolved.relativePath)
 
@@ -396,7 +428,7 @@ export interface PageIdResolution {
   relativePath: string
 }
 
-async function collectPageIdMatches(dirPath: string, pageId: string, matches: PageIdResolution[]) {
+async function collectPageIdMatches(dirPath: string, pageId: string, matches: PageIdResolution[], forGuest = false) {
   let entries: Dirent[]
   try {
     entries = await fs.readdir(safePath(dirPath), { withFileTypes: true })
@@ -409,30 +441,31 @@ async function collectPageIdMatches(dirPath: string, pageId: string, matches: Pa
 
     const rel = joinStoragePath(dirPath, entry.name)
     if (entry.isDirectory()) {
-      await collectPageIdMatches(rel, pageId, matches)
+      await collectPageIdMatches(rel, pageId, matches, forGuest)
       continue
     }
 
     if (!entry.isFile() || !entry.name.endsWith('.md')) continue
     const file = await readMarkdownByPath(rel).catch(() => null)
     if (!file || pageIdFromFrontmatter(file.frontmatter) !== pageId) continue
+    if (forGuest && !(await guestPageVisible(rel, file.frontmatter))) continue
     matches.push({ id: pageId, path: normalizePagePath(rel), relativePath: rel })
   }
 }
 
-export async function resolvePageId(pageId: string): Promise<PageIdResolution> {
+export async function resolvePageId(pageId: string, options?: { forGuest?: boolean }): Promise<PageIdResolution> {
   if (!isPageId(pageId)) throw new AppError(400, 'Invalid page id')
 
   const matches: PageIdResolution[] = []
-  await collectPageIdMatches('', pageId, matches)
+  await collectPageIdMatches('', pageId, matches, options?.forGuest === true)
   if (matches.length === 0) throw notFound('Page not found')
   if (matches.length > 1) throw new AppError(409, `Duplicate page id: ${pageId}`)
   return matches[0]
 }
 
-export async function readPageById(pageId: string) {
-  const resolved = await resolvePageId(pageId)
-  return readPage(resolved.path)
+export async function readPageById(pageId: string, options?: { forGuest?: boolean }) {
+  const resolved = await resolvePageId(pageId, options)
+  return readPage(resolved.path, options)
 }
 
 function summarizeBoardWithTasks(pagePath: string, file: MarkdownFile): { summary: BoardSummary; tasks: TaskInfo[] } | null {
@@ -501,6 +534,7 @@ async function collectBoardsRecursive(
   tasks: TaskInfo[] | undefined,
   depth: number,
   maxDepth: number,
+  forGuest = false,
 ) {
   if (depth >= maxDepth) return
 
@@ -520,12 +554,13 @@ async function collectBoardsRecursive(
       if (!(await exists(indexPath))) continue
       const indexFile = await readPageMarkdownByPath(indexPath)
       if (isHiddenPage(indexPath, indexFile.frontmatter)) continue
+      if (forGuest && !(await guestPageVisible(indexPath, indexFile.frontmatter))) continue
       const details = summarizeBoardWithTasks(childPath, indexFile)
       if (details) {
         boards.push(details.summary)
         tasks?.push(...details.tasks)
       }
-      await collectBoardsRecursive(childPath, boards, tasks, depth + 1, maxDepth)
+      await collectBoardsRecursive(childPath, boards, tasks, depth + 1, maxDepth, forGuest)
       continue
     }
 
@@ -534,6 +569,7 @@ async function collectBoardsRecursive(
     const childPath = leafRel.replace(/\.md$/, '')
     const leafFile = await readPageMarkdownByPath(leafRel)
     if (isHiddenPage(leafRel, leafFile.frontmatter)) continue
+    if (forGuest && !(await guestPageVisible(leafRel, leafFile.frontmatter))) continue
     const details = summarizeBoardWithTasks(childPath, leafFile)
     if (details) {
       boards.push(details.summary)
@@ -542,25 +578,25 @@ async function collectBoardsRecursive(
   }
 }
 
-async function readChildBoardsWithTasks(pagePath: string): Promise<{ boards: BoardSummary[]; tasks: TaskInfo[] }> {
+async function readChildBoardsWithTasks(pagePath: string, options?: { forGuest?: boolean }): Promise<{ boards: BoardSummary[]; tasks: TaskInfo[] }> {
   const parent = await resolvePageStoragePath(pagePath)
   if (!parent.index) return { boards: [], tasks: [] }
 
   const boards: BoardSummary[] = []
   const tasks: TaskInfo[] = []
-  await collectBoardsRecursive(parent.pagePath, boards, tasks, 0, 10)
+  await collectBoardsRecursive(parent.pagePath, boards, tasks, 0, 10, options?.forGuest === true)
 
   return { boards: boards.sort((a, b) => a.title.localeCompare(b.title)), tasks }
 }
 
-export async function readTaskOverview(pagePath: string): Promise<TaskOverview> {
-  const page = await readPage(pagePath)
+export async function readTaskOverview(pagePath: string, options?: { forGuest?: boolean }): Promise<TaskOverview> {
+  const page = await readPage(pagePath, options)
   if (page.type === 'board') {
     const details = summarizeBoardWithTasks(page.path, page)
     return { scope: 'board', boards: details ? [details.summary] : [], tasks: details?.tasks ?? [] }
   }
 
-  return { scope: 'page', ...(await readChildBoardsWithTasks(page.path)) }
+  return { scope: 'page', ...(await readChildBoardsWithTasks(page.path, options)) }
 }
 
 const ATTACHMENT_ID_REF = /att_[a-f0-9]{32}/g

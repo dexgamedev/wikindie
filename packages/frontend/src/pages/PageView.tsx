@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { NotFoundPage } from './NotFoundPage'
 import { Editor } from '../components/editor/Editor'
 import { KanbanBoard } from '../components/kanban/KanbanBoard'
 import { Spinner } from '../components/ui/Spinner'
@@ -64,6 +65,9 @@ export function PageView() {
     return () => window.removeEventListener('wikindie:event', handler)
   }, [path])
 
+  // Public-read mode serves 404 for pages the guest cannot see; show the
+  // standard not-found screen instead of an error banner.
+  if (error === 'Page not found') return <NotFoundPage />
   if (error) return <div className="p-8 text-danger">{error}</div>
   if (!page) return <div className="p-8"><Spinner /></div>
   if (page.type === 'board' && page.board) {

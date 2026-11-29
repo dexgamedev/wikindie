@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { SPACE_DIR, isHiddenPage, pageIdFromFrontmatter, readPageMarkdownByPath, safePath } from './files.js'
+import { SPACE_DIR, guestPageVisible, isHiddenPage, pageIdFromFrontmatter, readPageMarkdownByPath, safePath } from './files.js'
 
 export interface TreeNode {
   id?: string
@@ -39,9 +39,10 @@ function sortNodes(nodes: TreeNode[]) {
   })
 }
 
-export async function buildTree(relativePath = ''): Promise<TreeNode[]> {
+export async function buildTree(relativePath = '', options?: { forGuest?: boolean }): Promise<TreeNode[]> {
   const dir = safePath(relativePath)
   const entries = await fs.readdir(dir, { withFileTypes: true })
+  const forGuest = options?.forGuest === true
 
   const nodes: TreeNode[] = []
   for (const entry of entries) {
@@ -55,7 +56,8 @@ export async function buildTree(relativePath = ''): Promise<TreeNode[]> {
         await fs.stat(safePath(indexPath))
         const frontmatter = await readFrontmatter(indexPath)
         if (isHiddenPage(indexPath, frontmatter)) continue
-        const children = await buildTree(rel)
+        if (forGuest && !(await guestPageVisible(indexPath, frontmatter))) continue
+        const children = await buildTree(rel, options)
         const order = orderFromFrontmatter(frontmatter)
         nodes.push({
           id: pageIdFromFrontmatter(frontmatter),
@@ -68,7 +70,7 @@ export async function buildTree(relativePath = ''): Promise<TreeNode[]> {
           children,
         })
       } catch {
-        const flattened = await buildTree(rel)
+        const flattened = await buildTree(rel, options)
         nodes.push(...flattened)
       }
       continue
@@ -78,6 +80,7 @@ export async function buildTree(relativePath = ''): Promise<TreeNode[]> {
     const pagePath = rel.replace(/\.md$/, '')
     const frontmatter = await readFrontmatter(rel)
     if (isHiddenPage(rel, frontmatter)) continue
+    if (forGuest && !(await guestPageVisible(rel, frontmatter))) continue
     const name = displayNameFromPath(pagePath)
     const order = orderFromFrontmatter(frontmatter)
     nodes.push({

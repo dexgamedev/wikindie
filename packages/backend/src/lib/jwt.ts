@@ -20,6 +20,9 @@ export interface SessionUser {
   id: string
   username: string
   role: Role
+  // Set only for the synthetic public-read guest (middleware/auth.ts). Read
+  // helpers use it to apply public-page visibility; never derived from JWTs.
+  forGuest?: boolean
 }
 
 export function isRole(value: unknown): value is Role {
