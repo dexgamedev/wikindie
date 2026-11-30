@@ -77,6 +77,7 @@ export function KanbanCardDialog({
   const [title, setTitle] = useState(card.title)
   const [description, setDescription] = useState(card.description ?? '')
   const [priority, setPriority] = useState<CardPriority | undefined>(card.priority)
+  const [dueAt, setDueAt] = useState<string | undefined>(card.dueAt);
   const [cardType, setCardType] = useState<CardType>(card.type ?? 'task')
   const [assignees, setAssignees] = useState<string[]>(card.assignees ?? [])
   const [labels, setLabels] = useState((card.labels ?? []).join(', '))
@@ -146,6 +147,7 @@ export function KanbanCardDialog({
       title: cleanTitle,
       description: description.trimEnd() || undefined,
       priority,
+      dueAt: dueAt,
       type: cardType,
       assignees,
       labels: parseLabelInput(labels),
@@ -283,6 +285,17 @@ export function KanbanCardDialog({
                   {priorityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </div>
+            </label>
+
+            <label className="grid gap-1.5 text-sm font-medium text-text">
+              Due Date
+              <input
+                type="date"
+                className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+                disabled={!editable}
+                onChange={(event) => setDueAt(event.target.value)}
+                value={dueAt}
+              />
             </label>
 
             {showAssignees && (

@@ -119,6 +119,7 @@ export function KanbanCard({
                 <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-text-muted">
                   {card.description && <span className="whitespace-nowrap">Has details</span>}
                   {commentCount > 0 && <span className="whitespace-nowrap">{commentCount} comment{commentCount === 1 ? '' : 's'}</span>}
+                  Due: {card.dueAt ? new Date(card.dueAt).toLocaleDateString('en-US', { timeZone: /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt) ? 'UTC' : undefined, weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) : 'No due date'}
                 </span>
               )}
             </div>
