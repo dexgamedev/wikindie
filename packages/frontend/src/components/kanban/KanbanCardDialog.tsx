@@ -205,6 +205,18 @@ export function KanbanCardDialog({
     return comment.updatedAt ? `${label} edited` : label
   }
 
+  const pad = (n: number) => String(n).padStart(2, '0')
+
+  const toLocalDate = (iso: string) => {
+    const d = new Date(iso)
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+
+  const toLocalTime = (iso: string) => {
+    const d = new Date(iso)
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+
   return createPortal(
     <div
       className="fixed inset-0 z-50 grid place-items-start overflow-y-auto bg-overlay p-3 sm:p-6"
@@ -250,7 +262,7 @@ export function KanbanCardDialog({
             />
           </label>
 
-          <div className="mb-4 grid gap-4 sm:grid-cols-2">
+          <div className="mb-4 grid gap-4 sm:grid-cols-[2fr_2.5fr_1fr]">
             <div className="grid gap-1.5 text-sm font-medium text-text">
               Type
               <div className="flex rounded-md border border-border bg-card p-0.5">
@@ -270,6 +282,36 @@ export function KanbanCardDialog({
             </div>
 
             <label className="grid gap-1.5 text-sm font-medium text-text">
+              Due Date
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  type="date"
+                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+                  disabled={!editable}
+                  onChange={(event) => {
+                    const date = event.target.value
+                    if (!date) return
+                    const time = dueAt ? toLocalTime(dueAt) : '12:00'
+                    setDueAt(new Date(`${date}T${time}`).toISOString())
+                  }}
+                  value={dueAt ? toLocalDate(dueAt) : ''}
+                />
+                <input
+                  type="time"
+                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+                  disabled={!editable}
+                  onChange={(event) => {
+                    const time = event.target.value
+                    if (!time) return
+                    const date = dueAt ? toLocalDate(dueAt) : toLocalDate(new Date().toISOString())
+                    setDueAt(new Date(`${date}T${time}`).toISOString())
+                  }}
+                  value={dueAt ? toLocalTime(dueAt) : ''}
+                />
+              </div>
+            </label>
+
+            <label className="grid gap-1.5 text-sm font-medium text-text">
               Priority
               <div className="flex items-center gap-2">
                 <span
@@ -285,17 +327,6 @@ export function KanbanCardDialog({
                   {priorityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </div>
-            </label>
-
-            <label className="grid gap-1.5 text-sm font-medium text-text">
-              Due Date
-              <input
-                type="date"
-                className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
-                disabled={!editable}
-                onChange={(event) => setDueAt(event.target.value)}
-                value={dueAt}
-              />
             </label>
 
             {showAssignees && (

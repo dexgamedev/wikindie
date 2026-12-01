@@ -115,11 +115,33 @@ export function KanbanCard({
                 <CardTypeIcon className="mt-[3px] size-3.5" title={`${cardTypeLabel(card.type)} card`} type={card.type} />
                 <span className="block min-w-0 break-words">{card.title}</span>
               </span>
-              {(card.description || commentCount > 0) && (
+              {(card.description || card.dueAt || commentCount > 0) && (
                 <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-text-muted">
                   {card.description && <span className="whitespace-nowrap">Has details</span>}
                   {commentCount > 0 && <span className="whitespace-nowrap">{commentCount} comment{commentCount === 1 ? '' : 's'}</span>}
-                  Due: {card.dueAt ? new Date(card.dueAt).toLocaleDateString('en-US', { timeZone: /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt) ? 'UTC' : undefined, weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) : 'No due date'}
+                  {card.dueAt ? (() => {
+                    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt);
+                    const d = new Date(card.dueAt);
+                    const n = new Date();
+                    const diff = Math.round((
+                      (isDateOnly ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) -
+                      (isDateOnly ? Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) : new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime())
+                    ) / 86400000);
+
+                    if (diff <= 1) {
+                      const timeStr = isDateOnly
+                        ? ''
+                        : ` (${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })})`;
+                      const label =
+                        diff === 1 ? `Due Tomorrow${timeStr}`
+                          : diff === 0 ? `Due Today${timeStr}`
+                            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'day' : 'days'} overdue`;
+                      const className = diff === 1 ? 'text-warning' : 'text-danger';
+                      return <span className={className}>{label}</span>;
+                    }
+
+                    return `Due ${d.toLocaleDateString('en-US', { timeZone: isDateOnly ? 'UTC' : undefined, weekday: 'short', month: 'short', day: 'numeric' })} (in ${diff} days)`;
+                  })() : 'No due date'}
                 </span>
               )}
             </div>
