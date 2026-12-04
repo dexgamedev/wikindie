@@ -207,13 +207,24 @@ export function KanbanCardDialog({
 
   const pad = (n: number) => String(n).padStart(2, '0')
 
-  const toLocalDate = (iso: string) => {
-    const d = new Date(iso)
+  const splitDue = (due?: string) => {
+    const [date = '', time = ''] = due?.split('T') ?? []
+    return { date, time }
+  }
+
+  const joinDue = (date: string, time: string) => (time ? `${date}T${time}` : date)
+
+  const todayLocal = () => {
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
   }
 
-  const toLocalTime = (iso: string) => {
-    const d = new Date(iso)
+  const { date: dueDate, time: dueTime } = splitDue(dueAt)
+
+  const nowLocalTime = () => {
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`
   }
 
@@ -292,7 +303,7 @@ export function KanbanCardDialog({
                     className="rounded p-0.5 text-text/40 transition hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     onClick={() => setDueAt(undefined)}
                   >
-                      (Clear)
+                    (Clear)
                   </button>
                 )}
               </div>
@@ -308,10 +319,9 @@ export function KanbanCardDialog({
                       setDueAt(undefined)
                       return
                     }
-                    const time = dueAt ? toLocalTime(dueAt) : '12:00'
-                    setDueAt(new Date(`${date}T${time}`).toISOString())
+                    setDueAt(joinDue(date, dueTime || nowLocalTime())) // keep existing time, else use now
                   }}
-                  value={dueAt ? toLocalDate(dueAt) : ''}
+                  value={dueDate}
                 />
                 <input
                   type="time"
@@ -319,12 +329,10 @@ export function KanbanCardDialog({
                   className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
                   disabled={!editable}
                   onChange={(event) => {
-                    const time = event.target.value
-                    if (!time) return
-                    const date = dueAt ? toLocalDate(dueAt) : toLocalDate(new Date().toISOString())
-                    setDueAt(new Date(`${date}T${time}`).toISOString())
+                    const time = event.target.value.slice(0, 5) // guard against HH:mm:ss
+                    setDueAt(joinDue(dueDate || todayLocal(), time)) // empty time -> date-only
                   }}
-                  value={dueAt ? toLocalTime(dueAt) : ''}
+                  value={dueTime}
                 />
               </div>
             </div>

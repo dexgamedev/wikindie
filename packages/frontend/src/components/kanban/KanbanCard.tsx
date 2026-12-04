@@ -108,22 +108,43 @@ export function KanbanCard({
                     const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt);
                     const d = new Date(card.dueAt);
                     const n = new Date();
+
                     const diff = Math.round((
                       (isDateOnly ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) -
                       (isDateOnly ? Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) : new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime())
                     ) / 86400000);
 
+                    // Timed due dates are overdue as soon as the timestamp passes
+                    const msLeft = d.getTime() - n.getTime();
+                    const isTimePastDue = !isDateOnly && msLeft < 0;
+
+                    const formatTime = (date: Date) =>
+                      date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+                    const formatOverdueDuration = (ms: number) => {
+                      const mins = Math.floor(ms / 60000);
+                      if (mins < 60) return `${Math.max(mins, 1)}m`;
+                      const hours = Math.floor(mins / 60);
+                      if (hours < 24) return `${hours}h`;
+                      const days = Math.floor(hours / 24);
+                      return `${days}d`;
+                    };
+
                     let label: string;
                     let tone = 'border-accent/35 bg-accent/10 text-accent';
 
-                    if (diff <= 1) {
-                      const timeStr = isDateOnly
-                        ? ''
-                        : ` (${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })})`;
+                    if (isTimePastDue) {
+                      // Timed and the moment has passed
+                      label = diff < 0
+                        ? `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'Day' : 'Days'} Overdue`
+                        : `${formatOverdueDuration(-msLeft)} Overdue`;
+                      tone = 'border-danger/35 bg-danger/10 text-danger';
+                    } else if (diff <= 1) {
+                      const timeStr = isDateOnly ? '' : ` (${formatTime(d)})`;
                       label =
                         diff === 1 ? `Due Tomorrow${timeStr}`
                           : diff === 0 ? `Due Today${timeStr}`
-                            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'day' : 'days'} overdue`;
+                            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'Day' : 'Days'} Overdue`;
                       tone = diff >= 0
                         ? 'border-warning/35 bg-warning/10 text-warning'
                         : 'border-danger/35 bg-danger/10 text-danger';
