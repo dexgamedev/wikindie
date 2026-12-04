@@ -281,16 +281,33 @@ export function KanbanCardDialog({
               </div>
             </div>
 
-            <label className="grid gap-1.5 text-sm font-medium text-text">
-              Due Date
+            <div className="grid gap-1.5 text-sm font-medium text-text">
+              <div className="flex h-5 items-center gap-1">
+                <span>Due Date</span>
+                {editable && dueAt && (
+                  <button
+                    type="button"
+                    aria-label="Clear due date"
+                    title="Clear due date"
+                    className="rounded p-0.5 text-text/40 transition hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    onClick={() => setDueAt(undefined)}
+                  >
+                      (Clear)
+                  </button>
+                )}
+              </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <input
                   type="date"
+                  aria-label="Due date"
                   className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
                   disabled={!editable}
                   onChange={(event) => {
                     const date = event.target.value
-                    if (!date) return
+                    if (!date) {
+                      setDueAt(undefined)
+                      return
+                    }
                     const time = dueAt ? toLocalTime(dueAt) : '12:00'
                     setDueAt(new Date(`${date}T${time}`).toISOString())
                   }}
@@ -298,6 +315,7 @@ export function KanbanCardDialog({
                 />
                 <input
                   type="time"
+                  aria-label="Due time"
                   className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
                   disabled={!editable}
                   onChange={(event) => {
@@ -309,7 +327,7 @@ export function KanbanCardDialog({
                   value={dueAt ? toLocalTime(dueAt) : ''}
                 />
               </div>
-            </label>
+            </div>
 
             <label className="grid gap-1.5 text-sm font-medium text-text">
               Priority
