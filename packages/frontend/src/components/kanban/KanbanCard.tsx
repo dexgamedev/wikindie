@@ -102,8 +102,46 @@ export function KanbanCard({
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="block min-w-0 text-left text-sm text-text">
-              {(card.id || card.archived || labels.length > 0) && (
+              {(card.id || card.dueAt || card.archived || labels.length > 0) && (
                 <span className="mb-1 flex flex-wrap gap-1">
+                  {card.dueAt && (() => {
+                    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt);
+                    const d = new Date(card.dueAt);
+                    const n = new Date();
+                    const diff = Math.round((
+                      (isDateOnly ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) -
+                      (isDateOnly ? Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) : new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime())
+                    ) / 86400000);
+
+                    let label: string;
+                    let tone = 'border-accent/35 bg-accent/10 text-accent';
+
+                    if (diff <= 1) {
+                      const timeStr = isDateOnly
+                        ? ''
+                        : ` (${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })})`;
+                      label =
+                        diff === 1 ? `Due Tomorrow${timeStr}`
+                          : diff === 0 ? `Due Today${timeStr}`
+                            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'day' : 'days'} overdue`;
+                      tone = diff >= 0
+                        ? 'border-warning/35 bg-warning/10 text-warning'
+                        : 'border-danger/35 bg-danger/10 text-danger';
+                    } else {
+                      label = `Due ${d.toLocaleDateString('en-US', {
+                        timeZone: isDateOnly ? 'UTC' : undefined,
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                      })} (in ${diff} days)`;
+                    }
+
+                    return (
+                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}>
+                        {label}
+                      </span>
+                    );
+                  })()}
                   {card.id && <span className="rounded-full border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{card.id}</span>}
                   {card.archived && <span className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">Archived</span>}
                   {labels.slice(0, 3).map((label) => <span key={label} className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">#{label}</span>)}
@@ -115,33 +153,10 @@ export function KanbanCard({
                 <CardTypeIcon className="mt-[3px] size-3.5" title={`${cardTypeLabel(card.type)} card`} type={card.type} />
                 <span className="block min-w-0 break-words">{card.title}</span>
               </span>
-              {(card.description || card.dueAt || commentCount > 0) && (
+              {(card.description || commentCount > 0) && (
                 <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-text-muted">
                   {card.description && <span className="whitespace-nowrap">Has details</span>}
                   {commentCount > 0 && <span className="whitespace-nowrap">{commentCount} comment{commentCount === 1 ? '' : 's'}</span>}
-                  {card.dueAt ? (() => {
-                    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt);
-                    const d = new Date(card.dueAt);
-                    const n = new Date();
-                    const diff = Math.round((
-                      (isDateOnly ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) -
-                      (isDateOnly ? Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) : new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime())
-                    ) / 86400000);
-
-                    if (diff <= 1) {
-                      const timeStr = isDateOnly
-                        ? ''
-                        : ` (${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })})`;
-                      const label =
-                        diff === 1 ? `Due Tomorrow${timeStr}`
-                          : diff === 0 ? `Due Today${timeStr}`
-                            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'day' : 'days'} overdue`;
-                      const className = diff === 1 ? 'text-warning' : 'text-danger';
-                      return <span className={className}>{label}</span>;
-                    }
-
-                    return `Due ${d.toLocaleDateString('en-US', { timeZone: isDateOnly ? 'UTC' : undefined, weekday: 'short', month: 'short', day: 'numeric' })} (in ${diff} days)`;
-                  })() : 'No due date'}
                 </span>
               )}
             </div>

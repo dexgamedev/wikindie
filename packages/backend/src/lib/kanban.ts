@@ -546,7 +546,6 @@ export function serializeKanban(board: KanbanBoard) {
             card.type === 'bug' ? '!bug' : '',
             card.archived ? '!archived' : '',
             card.dueAt ? `due:${card.dueAt}` : '',
-            card.id ? `id:${card.id}` : '',
           ]
             .filter(Boolean)
             .join(' ')
