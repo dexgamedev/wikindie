@@ -62,6 +62,7 @@ export interface KanbanCard {
   description?: string
   comments?: TaskComment[]
   priority?: CardPriority
+  dueAt?: string
   type?: CardType
   assignees: string[]
   labels: string[]
