@@ -205,28 +205,32 @@ export function KanbanCardDialog({
     return comment.updatedAt ? `${label} edited` : label
   }
 
-  const pad = (n: number) => String(n).padStart(2, '0')
-
   const splitDue = (due?: string) => {
     const [date = '', time = ''] = due?.split('T') ?? []
     return { date, time }
   }
 
   const joinDue = (date: string, time: string) => (time ? `${date}T${time}` : date)
-
-  const todayLocal = () => {
-    const d = new Date()
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  }
-
   const { date: dueDate, time: dueTime } = splitDue(dueAt)
 
-  const nowLocalTime = () => {
+  function addDaysLocal(days: number): string {
     const d = new Date()
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+    d.setDate(d.getDate() + days)
+    const yyyy = d.getFullYear()
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const dd = String(d.getDate()).padStart(2, '0')
+    return `${yyyy}-${mm}-${dd}` // local date, not toISOString() (that's UTC)
   }
+  const quickPicks = [
+    { value: 'today', label: 'Today', days: 0 },
+    { value: 'tomorrow', label: 'Tomorrow', days: 1 },
+    { value: 'in 2 Days', label: 'In 2 Days', days: 2 },
+    { value: 'in 1 Week', label: 'In 1 Week', days: 7 },
+    { value: 'in 2 Weeks', label: 'In 2 Weeks', days: 14 },
+    { value: 'in 1 Month', label: 'In 1 Month', days: 31 },
+    { value: 'in 2 Months', label: 'In 2 Months', days: 62 },
+    { value: 'in 1 Year', label: 'In 1 Year', days: 365 },
+  ]
 
   return createPortal(
     <div
@@ -257,6 +261,8 @@ export function KanbanCardDialog({
           >
             <X size={18} />
           </button>
+
+
         </header>
 
         <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto p-4">
@@ -273,7 +279,7 @@ export function KanbanCardDialog({
             />
           </label>
 
-          <div className="mb-4 grid gap-4 sm:grid-cols-[2fr_2.5fr_1fr]">
+          <div className="mb-4 grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5 text-sm font-medium text-text">
               Type
               <div className="flex rounded-md border border-border bg-card p-0.5">
@@ -289,51 +295,6 @@ export function KanbanCardDialog({
                     {option.label}
                   </button>
                 ))}
-              </div>
-            </div>
-
-            <div className="grid gap-1.5 text-sm font-medium text-text">
-              <div className="flex h-5 items-center gap-1">
-                <span>Due Date</span>
-                {editable && dueAt && (
-                  <button
-                    type="button"
-                    aria-label="Clear due date"
-                    title="Clear due date"
-                    className="rounded p-0.5 text-text/40 transition hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    onClick={() => setDueAt(undefined)}
-                  >
-                    (Clear)
-                  </button>
-                )}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  type="date"
-                  aria-label="Due date"
-                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
-                  disabled={!editable}
-                  onChange={(event) => {
-                    const date = event.target.value
-                    if (!date) {
-                      setDueAt(undefined)
-                      return
-                    }
-                    setDueAt(joinDue(date, dueTime || nowLocalTime())) // keep existing time, else use now
-                  }}
-                  value={dueDate}
-                />
-                <input
-                  type="time"
-                  aria-label="Due time"
-                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
-                  disabled={!editable}
-                  onChange={(event) => {
-                    const time = event.target.value.slice(0, 5) // guard against HH:mm:ss
-                    setDueAt(joinDue(dueDate || todayLocal(), time)) // empty time -> date-only
-                  }}
-                  value={dueTime}
-                />
               </div>
             </div>
 
@@ -355,8 +316,83 @@ export function KanbanCardDialog({
               </div>
             </label>
 
+            <div className="grid gap-1.5 text-sm font-medium text-text sm:col-span-3">
+              <div className="flex h-5 items-center gap-1">
+                <span>Due Date</span>
+                {editable && dueAt && (
+                  <button
+                    type="button"
+                    aria-label="Clear due date"
+                    title="Clear due date"
+                    className="rounded p-0.5 text-text/40 transition hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    onClick={() => setDueAt(undefined)}
+                  >
+                    (Clear)
+                  </button>
+                )}
+              </div>
+
+              <div className={`grid gap-2 ${editable ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+
+                {editable && (
+                  <select
+                    aria-label="Due date shortcuts"
+                    className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent"
+                    onChange={(event) => {
+                      const pick = quickPicks.find((p) => p.value === event.target.value)
+                      if (pick) setDueAt(joinDue(addDaysLocal(pick.days), dueTime))
+                    }}
+                    value={
+                      dueDate
+                        ? quickPicks.find((p) => addDaysLocal(p.days) === dueDate)?.value ?? ''
+                        : ''
+                    }
+                  >
+                    <option value="" disabled>Quick Pick</option>
+                    {quickPicks.map((p) => (
+                      <option key={p.value} value={p.value}>{p.label}</option>
+                    ))}
+                  </select>
+                )}
+
+                <input
+                  type="date"
+                  aria-label="Due date"
+                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+                  disabled={!editable}
+                  onChange={(event) => {
+                    const date = event.target.value
+                    if (!date) {
+                      setDueAt(undefined)
+                      return
+                    }
+                    setDueAt(joinDue(date, dueTime)) // preserve time if one was picked
+                  }}
+                  value={dueDate}
+                />
+
+                <input
+                  type="time"
+                  aria-label="Due time"
+                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+                  disabled={!editable}
+                  onChange={(event) => {
+                    const time = event.target.value.slice(0, 5) // guard against HH:mm:ss
+                    setDueAt(joinDue(dueDate || addDaysLocal(0), time)) // empty time -> date-only
+                  }}
+                  value={dueTime}
+                />
+              </div>
+
+              {dueTime && ( //remove once timezones are added
+                <p className="text-xs font-normal text-text/60">
+                  Timezones are not currently supported, time will display as the same time for everyone viewing this page.
+                </p>
+              )}
+            </div>
+
             {showAssignees && (
-              <div className="grid gap-1.5 text-sm font-medium text-text sm:col-span-2">
+              <div className="grid gap-1.5 text-sm font-small text-text sm:col-span-2">
                 Assignees
                 {users.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
