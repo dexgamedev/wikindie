@@ -104,7 +104,7 @@ export function KanbanCard({
             <div className="block min-w-0 text-left text-sm text-text">
               {(card.id || card.dueAt || card.archived || labels.length > 0) && (
                 <span className="mb-1 flex flex-wrap gap-1">
-                  {card.dueAt && (() => {
+                  {card.dueAt && !card.archived && (() => {
                     const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt);
                     const d = new Date(card.dueAt);
                     const n = new Date();
@@ -131,7 +131,7 @@ export function KanbanCard({
                     };
 
                     let label: string;
-                    let tone = 'border-accent/35 bg-accent/10 text-accent';
+                    let tone = 'border-border bg-input text-text-muted';
 
                     if (isTimePastDue) {
                       // Timed and the moment has passed
@@ -142,19 +142,20 @@ export function KanbanCard({
                     } else if (diff <= 1) {
                       const timeStr = isDateOnly ? '' : ` (${formatTime(d)})`;
                       label =
-                        diff === 1 ? `Due Tomorrow${timeStr}`
+                        diff === 1 ? `Due Tomorrow`
                           : diff === 0 ? `Due Today${timeStr}`
                             : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'Day' : 'Days'} Overdue`;
-                      tone = diff >= 0
-                        ? 'border-warning/35 bg-warning/10 text-warning'
-                        : 'border-danger/35 bg-danger/10 text-danger';
+                      tone = 
+                        diff === 1 ? `border-border bg-input text-text-muted`
+                          : diff === 0 ? `border-warning/35 bg-warning/10 text-warning`
+                            : `border-danger/35 bg-danger/10 text-danger`;
                     } else {
                       label = `Due ${d.toLocaleDateString('en-US', {
                         timeZone: isDateOnly ? 'UTC' : undefined,
                         weekday: 'short',
                         month: 'short',
                         day: 'numeric',
-                      })} (in ${diff} days)`;
+                      })}`;
                     }
 
                     return (
