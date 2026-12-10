@@ -10,6 +10,67 @@ import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { PageIcon } from '../ui/PageIcon'
 import { KanbanCardDialog } from './KanbanCardDialog'
 
+type DueBadge = { label: string; tone: string }
+
+const formatTime = (date: Date) =>
+  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+const formatOverdueDuration = (ms: number) => {
+  const mins = Math.floor(ms / 60000)
+  if (mins < 60) return `${Math.max(mins, 1)}m`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h`
+  return `${Math.floor(hours / 24)}d`
+}
+
+const pluralDays = (n: number) => `${n} ${n === 1 ? 'Day' : 'Days'}`
+
+function getDueBadge(dueAt: string, now: Date = new Date()): DueBadge {
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dueAt)
+  const d = new Date(dueAt)
+
+  const dueDay = isDateOnly
+    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const today = isDateOnly
+    ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+
+  const diff = Math.round((dueDay - today) / 86400000)
+
+  // Timed due dates are overdue as soon as the timestamp passes
+  const msLeft = d.getTime() - now.getTime()
+  const isTimePastDue = !isDateOnly && msLeft < 0
+
+  const neutral = 'border-border bg-input text-text-muted'
+  const warning = 'border-warning/35 bg-warning/10 text-warning'
+  const danger = 'border-danger/35 bg-danger/10 text-danger'
+
+  if (isTimePastDue) {
+    return {
+      label: diff < 0 ? `${pluralDays(Math.abs(diff))} Overdue` : `${formatOverdueDuration(-msLeft)} Overdue`,
+      tone: danger,
+    }
+  }
+
+  if (diff <= 1) {
+    const timeStr = isDateOnly ? '' : ` (${formatTime(d)})`
+    if (diff === 1) return { label: 'Due Tomorrow', tone: neutral }
+    if (diff === 0) return { label: `Due Today${timeStr}`, tone: warning }
+    return { label: `${pluralDays(Math.abs(diff))} Overdue`, tone: danger }
+  }
+
+  return {
+    label: `Due ${d.toLocaleDateString('en-US', {
+      timeZone: isDateOnly ? 'UTC' : undefined,
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    })}`,
+    tone: neutral,
+  }
+}
+
 export function KanbanCard({
   card,
   cardIndex,
@@ -77,6 +138,10 @@ export function KanbanCard({
     setDialogOpen(true)
   }
 
+  const isDone = board.columns[columnIndex]?.status === 'done'
+  const showDueBadge = !!card.dueAt && !card.archived && !isDone
+  const dueBadge = card.dueAt && !card.archived && !isDone ? getDueBadge(card.dueAt) : null
+
   return (
     <>
       <article
@@ -102,68 +167,9 @@ export function KanbanCard({
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="block min-w-0 text-left text-sm text-text">
-              {(card.id || card.dueAt || card.archived || labels.length > 0) && (
+              {(card.id || showDueBadge || card.archived || labels.length > 0) && (
                 <span className="mb-1 flex flex-wrap gap-1">
-                  {card.dueAt && !card.archived && (() => {
-                    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(card.dueAt);
-                    const d = new Date(card.dueAt);
-                    const n = new Date();
-
-                    const diff = Math.round((
-                      (isDateOnly ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) -
-                      (isDateOnly ? Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) : new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime())
-                    ) / 86400000);
-
-                    // Timed due dates are overdue as soon as the timestamp passes
-                    const msLeft = d.getTime() - n.getTime();
-                    const isTimePastDue = !isDateOnly && msLeft < 0;
-
-                    const formatTime = (date: Date) =>
-                      date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-                    const formatOverdueDuration = (ms: number) => {
-                      const mins = Math.floor(ms / 60000);
-                      if (mins < 60) return `${Math.max(mins, 1)}m`;
-                      const hours = Math.floor(mins / 60);
-                      if (hours < 24) return `${hours}h`;
-                      const days = Math.floor(hours / 24);
-                      return `${days}d`;
-                    };
-
-                    let label: string;
-                    let tone = 'border-border bg-input text-text-muted';
-
-                    if (isTimePastDue) {
-                      // Timed and the moment has passed
-                      label = diff < 0
-                        ? `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'Day' : 'Days'} Overdue`
-                        : `${formatOverdueDuration(-msLeft)} Overdue`;
-                      tone = 'border-danger/35 bg-danger/10 text-danger';
-                    } else if (diff <= 1) {
-                      const timeStr = isDateOnly ? '' : ` (${formatTime(d)})`;
-                      label =
-                        diff === 1 ? `Due Tomorrow`
-                          : diff === 0 ? `Due Today${timeStr}`
-                            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'Day' : 'Days'} Overdue`;
-                      tone = 
-                        diff === 1 ? `border-border bg-input text-text-muted`
-                          : diff === 0 ? `border-warning/35 bg-warning/10 text-warning`
-                            : `border-danger/35 bg-danger/10 text-danger`;
-                    } else {
-                      label = `Due ${d.toLocaleDateString('en-US', {
-                        timeZone: isDateOnly ? 'UTC' : undefined,
-                        weekday: 'short',
-                        month: 'short',
-                        day: 'numeric',
-                      })}`;
-                    }
-
-                    return (
-                      <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}>
-                        {label}
-                      </span>
-                    );
-                  })()}
+                  {dueBadge && (<span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${dueBadge.tone}`}>{dueBadge.label}</span>)}
                   {card.id && <span className="rounded-full border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{card.id}</span>}
                   {card.archived && <span className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">Archived</span>}
                   {labels.slice(0, 3).map((label) => <span key={label} className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">#{label}</span>)}
