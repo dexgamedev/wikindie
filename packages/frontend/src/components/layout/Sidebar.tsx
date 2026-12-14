@@ -2,7 +2,7 @@ import { Github, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-r
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import logoUrl from '../../assets/wikindie_logo.png'
-import { api } from '../../lib/api'
+import { api, type TaskInfo } from '../../lib/api'
 import { getPageDragPayload, hasPageDragPayload } from '../../lib/pageDrag'
 import { findTreeNode, pagePathFromLocation, pageUrl } from '../../lib/paths'
 import { canWrite, useAuthStore, useFilesStore } from '../../lib/store'
@@ -10,10 +10,11 @@ import { appVersion, githubUrl } from '../../lib/version'
 import { PageIcon } from '../ui/PageIcon'
 
 import { AccountMenu } from './AccountMenu'
+import { SidebarNeedsYou } from './NeedsYouBanner'
 import { TreeItem } from './TreeItem'
 
 const sidebarWidthKey = 'wikindie:sidebar-width'
-const defaultSidebarWidth = 300
+const defaultSidebarWidth = 256
 const minSidebarWidth = 200
 const maxSidebarWidth = 560
 
@@ -27,12 +28,14 @@ function readStoredSidebarWidth() {
 }
 
 export function Sidebar({
+  attentionItems = [],
   mobileOpen,
   onCloseMobile,
   collapsed,
   onToggleCollapsed,
   onSearchOpen,
 }: {
+  attentionItems?: TaskInfo[]
   mobileOpen: boolean
   onCloseMobile: () => void
   collapsed: boolean
@@ -165,7 +168,7 @@ export function Sidebar({
     <>
       {mobileOpen && <button className="fixed inset-0 z-30 bg-overlay lg:hidden" onClick={onCloseMobile} aria-label="Close sidebar" />}
       <aside
-        className={`panel fixed left-0 top-0 z-40 flex h-dvh w-[min(300px,calc(100vw-1.5rem))] flex-col lg:relative lg:z-auto lg:h-auto lg:min-h-0 lg:shrink-0 ${collapsed ? 'lg:w-[72px]' : 'lg:w-[var(--sidebar-width)]'} ${resizing ? 'transition-none' : 'transition-[transform,width,padding] duration-200'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+        className={`fixed left-0 top-0 z-40 flex h-dvh w-[min(272px,calc(100vw-1.5rem))] flex-col border-r border-border bg-sidebar lg:relative lg:z-auto lg:h-auto lg:min-h-0 lg:shrink-0 ${collapsed ? 'lg:w-[56px]' : 'lg:w-[var(--sidebar-width)]'} ${resizing ? 'transition-none' : 'transition-[transform,width,padding] duration-200'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
         ref={asideRef}
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
@@ -200,30 +203,33 @@ export function Sidebar({
         )}
 
         {/* Zone A: Logo + desktop collapse toggle */}
-        <div className={`hidden items-center border-b border-border lg:flex ${collapsed ? 'justify-center px-2 py-3' : 'justify-between gap-2 px-3 py-3'}`}>
+        <div className={`hidden h-12 items-center border-b border-border lg:flex ${collapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'}`}>
           {!collapsed && (
-            <Link to="/" className="flex min-w-0 items-center gap-2.5 rounded-md transition hover:opacity-80">
-              <img src={logoUrl} alt="" className="block h-8 w-auto shrink-0" />
-              <span className="min-w-0 translate-y-0.5">
-                <span className="block truncate text-lg font-bold leading-none tracking-tight text-text">Wikindie</span>
-                <span className="block text-[10px] font-semibold leading-none tracking-wide text-text-muted">{appVersion}</span>
+            <Link to="/" className="flex min-w-0 items-center gap-2 rounded-md transition hover:opacity-80">
+              <img src={logoUrl} alt="" className="block h-6 w-auto shrink-0" />
+              <span className="flex min-w-0 items-baseline gap-1.5">
+                <span className="truncate text-sm font-semibold tracking-tight text-text-heading">Wikindie</span>
+                <span className="font-mono text-[10px] text-text-muted">{appVersion}</span>
               </span>
             </Link>
           )}
           <button
-            className="grid size-9 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
             onClick={onToggleCollapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             type="button"
           >
-            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         </div>
 
+        {/* Global Needs You (hidden when 0) */}
+        <SidebarNeedsYou items={attentionItems} collapsed={collapsed} onNavigate={onCloseMobile} />
+
         {/* Zone B: New File + create flow */}
         {mayWrite && (
-          <div className={`relative border-b border-border ${collapsed ? 'px-3 py-2' : 'px-3 py-2'}`}>
+          <div className={`relative border-b border-border ${collapsed ? 'px-2 py-2' : 'px-3 py-2'}`}>
             {newFileOpen && !creating && (
               <div className={`absolute top-full z-10 mt-1 rounded-md border border-border bg-input p-2 shadow-lg shadow-heavy ${collapsed ? 'left-0 w-[220px]' : 'left-3 right-3'}`}>
                 <NewFileOption icon="page" title="New page" onClick={() => startCreate('page')} />
@@ -273,15 +279,15 @@ export function Sidebar({
             )}
 
             <button
-              className={`flex w-full items-center rounded-md border border-control-border bg-control py-2 text-left text-sm font-medium text-text transition hover:border-accent hover:bg-control-hover ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'}`}
+              className={`flex w-full items-center rounded-md py-1.5 text-left text-xs font-medium text-text-muted transition hover:bg-surface-hover hover:text-text ${collapsed ? 'justify-center px-0' : 'gap-2 px-2'}`}
               onClick={() => {
                 setNewFileOpen((open) => !open)
                 if (creating) cancelCreate()
               }}
               title={collapsed ? 'New file' : undefined}
             >
-              <Plus size={16} className="shrink-0" />
-              <span className={`min-w-0 flex-1 truncate ${collapsed ? 'hidden' : ''}`}>New File</span>
+              <Plus size={14} className="shrink-0" />
+              <span className={`min-w-0 flex-1 truncate ${collapsed ? 'hidden' : ''}`}>New page or board</span>
             </button>
           </div>
         )}

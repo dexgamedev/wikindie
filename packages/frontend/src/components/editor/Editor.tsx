@@ -238,15 +238,15 @@ export function Editor({
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-panel px-3 md:px-4">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-content px-3 md:px-5">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden">
           <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
             onClick={() => goBack(navigate)}
             title="Go back"
             aria-label="Go back"
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={15} />
           </button>
           <nav className="flex min-w-0 items-center gap-1 overflow-hidden text-sm text-text-muted" aria-label="Page breadcrumbs">
             {(showBreadcrumbs ? breadcrumbs : [{ label: title, path: page.path }]).map((crumb, index) => (
@@ -254,7 +254,7 @@ export function Editor({
                 {showBreadcrumbs && breadcrumbs.length > 2 && index === breadcrumbs.length - 2 && <span className="shrink-0 rounded px-1 py-1 text-text-muted/70 sm:hidden">...</span>}
                 <span className={`flex min-w-0 items-center gap-1 ${showBreadcrumbs && breadcrumbs.length > 2 && index < breadcrumbs.length - 2 ? 'hidden sm:flex' : ''}`}>
                   {index > 0 && <span className="text-text-muted/50">/</span>}
-                  <Link className="max-w-[110px] truncate rounded px-1.5 py-1 hover:bg-accent/10 hover:text-text sm:max-w-[130px] md:max-w-[180px]" to={pageUrl(crumb.path)}>
+                  <Link className="max-w-[120px] truncate rounded px-1 py-0.5 text-text-heading hover:bg-surface-hover sm:max-w-[160px] md:max-w-[220px]" to={pageUrl(crumb.path)}>
                     {crumb.label}
                   </Link>
                 </span>
@@ -263,42 +263,41 @@ export function Editor({
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-text-muted sm:flex">
-            <span className={`size-1.5 rounded-full ${status === 'saved' ? 'bg-success' : status === 'saving' ? 'bg-warning' : 'bg-info'}`} />
-            {statusLabel}
-          </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {status !== 'saved' && (
+            <span className="font-mono text-[11px] text-text-muted">{statusLabel}</span>
+          )}
           {mayWrite && (
-            <div className="hidden rounded-md border border-control-border bg-control p-0.5 text-sm sm:flex">
+            <div className="hidden items-center gap-0.5 text-xs text-text-muted sm:flex">
               <button
-                className={`rounded-md px-3 py-1.5 transition ${editing ? 'bg-accent text-white shadow-sm shadow-accent/30' : 'text-text-muted hover:bg-control-hover hover:text-text'}`}
+                className={`rounded px-2 py-1 transition ${!editing ? 'bg-surface-hover font-medium text-text' : 'hover:text-text'}`}
+                onClick={() => void showPreview()}
+                disabled={status === 'saving'}
+                type="button"
+              >
+                Read
+              </button>
+              <button
+                className={`rounded px-2 py-1 transition ${editing ? 'bg-surface-hover font-medium text-text' : 'hover:text-text'}`}
                 onClick={() => setEditing(true)}
                 type="button"
               >
                 Edit
               </button>
-              <button
-                className={`rounded-md px-3 py-1.5 transition ${!editing ? 'bg-accent text-white shadow-sm shadow-accent/30' : 'text-text-muted hover:bg-control-hover hover:text-text'}`}
-                onClick={() => void showPreview()}
-                disabled={status === 'saving'}
-                type="button"
-              >
-                Preview
-              </button>
             </div>
           )}
           <button
-            className="grid size-9 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text xl:hidden"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text xl:hidden"
             onClick={openTasks}
             title="Task overview"
             aria-label="Open task overview"
             type="button"
           >
-            <ListChecks size={16} />
+            <ListChecks size={15} />
           </button>
           <ActionMenu
-            buttonClassName="grid size-9 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
-            iconSize={18}
+            buttonClassName="grid size-8 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
+            iconSize={16}
             label="Page actions"
             menuClassName="w-52"
           >

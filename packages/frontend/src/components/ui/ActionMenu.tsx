@@ -134,7 +134,7 @@ export function ActionMenu({
         createPortal(
           <div
             ref={menuRef}
-            className={`action-menu-scroll fixed z-50 overflow-y-auto rounded-md border border-border bg-input p-1.5 shadow-lg shadow-heavy ${menuClassName}`}
+            className={`action-menu-scroll fixed z-50 overflow-y-auto rounded-2xl border-[1.5px] border-edge bg-card p-1.5 shadow-hard ${menuClassName}`}
             style={position ? position : { left: 0, maxHeight: window.innerHeight - 16, top: 0, visibility: 'hidden' }}
           >
             {typeof children === 'function' ? children({ close }) : children}
@@ -158,8 +158,8 @@ export function ActionMenuItem({
 }) {
   return (
     <button
-      className={`flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
-        danger ? 'text-danger hover:bg-danger/10' : 'text-text hover:bg-accent/10'
+      className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        danger ? 'text-danger hover:bg-danger/10' : 'text-text hover:bg-surface-hover'
       }`}
       disabled={disabled}
       onClick={onSelect}

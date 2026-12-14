@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { api } from '../../lib/api'
+import { api, type TaskInfo } from '../../lib/api'
 import { pagePathFromLocation } from '../../lib/paths'
 import { useFilesStore } from '../../lib/store'
 import { connectWebSocket } from '../../lib/websocket'
@@ -25,8 +25,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileTaskPanelOpen, setMobileTaskPanelOpen] = useState(false)
   const [quickFindOpen, setQuickFindOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(sidebarCollapsedKey) === 'true')
-  const [taskPanelCollapsed, setTaskPanelCollapsed] = useState(() => localStorage.getItem(taskPanelCollapsedKey) === 'true')
+  const [taskPanelCollapsed, setTaskPanelCollapsed] = useState(() => localStorage.getItem(taskPanelCollapsedKey) !== 'false')
+  const [attentionItems, setAttentionItems] = useState<TaskInfo[]>([])
   const pagePath = useMemo(() => pagePathFromLocation(location.pathname), [location.pathname])
+
+  const refreshAttention = useCallback(() => {
+    api.attention().then(({ items }) => setAttentionItems(items)).catch(() => {})
+  }, [])
 
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed((collapsed) => {
@@ -47,11 +52,25 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const refreshTree = () => api.tree().then(({ tree }) => setTree(tree)).catch(console.error)
     refreshTree()
+    refreshAttention()
     return connectWebSocket((event) => {
       window.dispatchEvent(new CustomEvent('wikindie:event', { detail: event }))
-      if (event.type === 'tree:changed') refreshTree()
+      if (event.type === 'tree:changed') {
+        refreshTree()
+        refreshAttention()
+      } else if (event.type === 'file:changed') {
+        refreshAttention()
+      }
     })
-  }, [setTree])
+  }, [refreshAttention, setTree])
+
+  useEffect(() => {
+    const count = attentionItems.length
+    document.title = count > 0 ? `(${count}) Wikindie` : 'Wikindie'
+    return () => {
+      document.title = 'Wikindie'
+    }
+  }, [attentionItems.length])
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -76,21 +95,22 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }, [location.pathname])
 
   return (
-    <div className="flex h-dvh min-h-0 flex-col gap-2 overflow-hidden bg-body p-2 text-text md:p-3">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-content text-text">
       <div className="lg:hidden">
-        <TopBar onOpenMobile={() => setMobileOpen(true)} onSearchOpen={() => setQuickFindOpen(true)} />
+        <TopBar attentionItems={attentionItems} onOpenMobile={() => setMobileOpen(true)} onSearchOpen={() => setQuickFindOpen(true)} />
       </div>
       <QuickFindModal open={quickFindOpen} onClose={closeQuickFind} />
       <MobileTaskPanelContext.Provider value={{ openTasks: () => setMobileTaskPanelOpen(true) }}>
-        <div className="flex min-h-0 flex-1 gap-2">
+        <div className="flex min-h-0 flex-1">
           <Sidebar
+            attentionItems={attentionItems}
             mobileOpen={mobileOpen}
             onCloseMobile={() => setMobileOpen(false)}
             collapsed={sidebarCollapsed}
             onToggleCollapsed={toggleSidebarCollapsed}
             onSearchOpen={() => setQuickFindOpen(true)}
           />
-          <main className="panel min-h-0 min-w-0 flex-1 overflow-hidden">
+          <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-content">
             {children}
           </main>
           <TaskPanel

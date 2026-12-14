@@ -79,19 +79,19 @@ export function AccountMenu({ direction = 'down' }: { direction?: 'up' | 'down' 
       </button>
 
       {open && (
-        <div className={`absolute ${popupPosition} right-0 z-50 w-[260px] rounded-md border border-border bg-input p-2 shadow-lg shadow-heavy`}>
-          <div className="mb-2 flex items-center gap-3 rounded-md bg-surface p-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-white">
+        <div className={`absolute ${popupPosition} right-0 z-50 w-[260px] rounded-2xl border-[1.5px] border-edge bg-card p-2 shadow-hard`}>
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-surface p-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-accent-foreground">
               {initials}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-text">{username ?? 'Account'}</p>
-              <span className={`mt-1 inline-flex rounded border px-2 py-0.5 text-xs capitalize ${roleBadgeClass(role)}`}>{role ?? 'unknown'}</span>
+              <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-xs capitalize ${roleBadgeClass(role)}`}>{role ?? 'unknown'}</span>
             </div>
           </div>
 
           <button
-            className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-text hover:bg-accent/10"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-text hover:bg-surface-hover"
             onClick={() => {
               setOpen(false)
               navigate('/dashboard')
@@ -100,13 +100,13 @@ export function AccountMenu({ direction = 'down' }: { direction?: 'up' | 'down' 
             <LayoutDashboard size={15} /> Dashboard
           </button>
           <button
-            className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-text hover:bg-accent/10"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-text hover:bg-surface-hover"
             onClick={toggleTheme}
           >
             <ThemeIcon size={15} /> {theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
           <div className="my-1 border-t border-border" />
-          <button className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-danger hover:bg-danger/10" onClick={signOut}>
+          <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-danger hover:bg-danger/10" onClick={signOut}>
             <LogOut size={15} /> Logout
           </button>
         </div>

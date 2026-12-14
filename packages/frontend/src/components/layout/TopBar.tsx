@@ -1,19 +1,23 @@
 import { Github, Menu, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import logoUrl from '../../assets/wikindie_logo.png'
+import type { TaskInfo } from '../../lib/api'
 import { appVersion, githubUrl } from '../../lib/version'
 import { ThemeToggle } from '../ui/ThemeToggle'
 import { AccountMenu } from './AccountMenu'
+import { TopBarNeedsYou } from './NeedsYouBanner'
 
 export function TopBar({
+  attentionItems = [],
   onOpenMobile,
   onSearchOpen,
 }: {
+  attentionItems?: TaskInfo[]
   onOpenMobile: () => void
   onSearchOpen: () => void
 }) {
   return (
-    <header className="panel relative z-10 flex h-14 shrink-0 items-center justify-between gap-2 px-3 md:h-16 md:px-4">
+    <header className="relative z-10 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:px-4">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <button
           className="grid size-10 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text lg:hidden"
@@ -33,6 +37,7 @@ export function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <TopBarNeedsYou items={attentionItems} />
         <button
           className="grid size-10 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text sm:hidden"
           onClick={onSearchOpen}

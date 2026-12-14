@@ -125,7 +125,7 @@ export async function verifyApiKey(rawKey: string) {
     const keys = [...store.keys]
     keys[index] = updated
     await saveApiKeyStore({ ...store, keys })
-    return { userId: record.userId, role: record.role }
+    return { userId: record.userId, role: record.role, label: record.label }
   })
 }
 

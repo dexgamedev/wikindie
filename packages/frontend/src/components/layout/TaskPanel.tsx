@@ -12,6 +12,7 @@ import type { WikiEvent } from '../../lib/websocket'
 import { AssigneeCorner } from '../ui/AssigneeBadges'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { PageIcon } from '../ui/PageIcon'
+import { SelectMenu } from '../ui/SelectMenu'
 
 function completion(done: number, total: number) {
   return total > 0 ? Math.round((done / total) * 100) : 0
@@ -223,20 +224,20 @@ export function TaskPanel({
   }
 
   const collapsedPanel = (
-    <aside className="panel hidden w-[72px] shrink-0 flex-col items-center overflow-hidden p-3 transition-[width,padding] duration-200 xl:flex">
+    <aside className="hidden w-[48px] shrink-0 flex-col items-center overflow-hidden border-l border-border bg-sidebar py-2.5 transition-[width,padding] duration-200 xl:flex">
       <button
-        className="grid size-9 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
+        className="grid size-8 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
         onClick={onToggleCollapsed}
         title="Expand task panel"
         aria-label="Expand task panel"
         type="button"
       >
-        <PanelRightOpen size={18} />
+        <PanelRightOpen size={16} />
       </button>
 
       <div className="mt-4 flex flex-1 flex-col items-center gap-3">
-        <div className="grid size-9 place-items-center rounded-md border border-border bg-card text-text-muted" title="Task overview">
-          <ListChecks size={17} />
+        <div className="grid size-8 place-items-center rounded-md text-text-muted" title="Task overview">
+          <ListChecks size={15} />
         </div>
         {loading ? (
           <div className="grid size-9 place-items-center rounded-full border border-border bg-input text-text-muted" title="Loading task overview">
@@ -383,10 +384,10 @@ export function TaskPanel({
       {mobileOpen && (
         <>
           <button className="fixed inset-0 z-30 bg-overlay xl:hidden" onClick={onCloseMobile ?? (() => {})} aria-label="Close task panel" type="button" />
-          {expandedPanel('panel fixed right-0 top-0 z-40 flex h-dvh w-[min(340px,calc(100vw-1.5rem))] flex-col overflow-hidden xl:hidden', true)}
+          {expandedPanel('fixed right-0 top-0 z-40 flex h-dvh w-[min(320px,calc(100vw-1.5rem))] flex-col overflow-hidden border-l border-border bg-sidebar xl:hidden', true)}
         </>
       )}
-      {collapsed ? collapsedPanel : expandedPanel('panel hidden w-[320px] shrink-0 flex-col overflow-hidden transition-[width,padding] duration-200 xl:flex')}
+      {collapsed ? collapsedPanel : expandedPanel('hidden w-[300px] shrink-0 flex-col overflow-hidden border-l border-border bg-sidebar transition-[width,padding] duration-200 xl:flex')}
     </>
   )
 }
@@ -496,74 +497,80 @@ function FilteringPanel({
           </button>
         )}
       </div>
-      <div className="grid gap-1.5">
-        <label className="grid gap-1 text-xs text-text-muted">
-          State
-          <select
-            className="w-full rounded-md border border-border bg-input px-2 py-1.5 text-sm text-text outline-none transition focus:border-accent"
+      <div className="grid gap-2">
+        <div className="grid gap-1 text-xs text-text-muted">
+          <span>State</span>
+          <SelectMenu
+            ariaLabel="State"
+            buttonClassName="w-full rounded-xl bg-input py-1.5 font-medium"
+            onChange={(value) => onStateChange(value as TaskFilterValues['stateFilter'])}
+            options={[
+              { value: 'active', label: 'Active cards' },
+              { value: 'archived', label: 'Archived cards' },
+              { value: 'all', label: 'All cards' },
+            ]}
             value={stateFilter}
-            onChange={(event) => onStateChange(event.target.value as TaskFilterValues['stateFilter'])}
-          >
-            <option value="active">Active cards</option>
-            <option value="archived">Archived cards</option>
-            <option value="all">All cards</option>
-          </select>
-        </label>
-        <label className="grid gap-1 text-xs text-text-muted">
-          Priority
-          <select
-            className="w-full rounded-md border border-border bg-input px-2 py-1.5 text-sm text-text outline-none transition focus:border-accent"
+          />
+        </div>
+        <div className="grid gap-1 text-xs text-text-muted">
+          <span>Priority</span>
+          <SelectMenu
+            ariaLabel="Priority"
+            buttonClassName="w-full rounded-xl bg-input py-1.5 font-medium"
+            onChange={(value) => onPriorityChange(value as TaskFilterValues['priorityFilter'])}
+            options={[
+              { value: 'all', label: 'All priorities' },
+              { value: 'high', label: 'High', dotClass: priorityColor('high') },
+              { value: 'medium', label: 'Medium', dotClass: priorityColor('medium') },
+              { value: 'low', label: 'Low', dotClass: priorityColor('low') },
+              { value: 'none', label: 'No priority' },
+            ]}
             value={priorityFilter}
-            onChange={(event) => onPriorityChange(event.target.value as TaskFilterValues['priorityFilter'])}
-          >
-            <option value="all">All priorities</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="none">No priority</option>
-          </select>
-        </label>
-        <label className="grid gap-1 text-xs text-text-muted">
-          Type
-          <select
-            className="w-full rounded-md border border-border bg-input px-2 py-1.5 text-sm text-text outline-none transition focus:border-accent"
+          />
+        </div>
+        <div className="grid gap-1 text-xs text-text-muted">
+          <span>Type</span>
+          <SelectMenu
+            ariaLabel="Type"
+            buttonClassName="w-full rounded-xl bg-input py-1.5 font-medium"
+            onChange={(value) => onTypeChange(value as TaskFilterValues['typeFilter'])}
+            options={[
+              { value: 'all', label: 'Tasks and bugs' },
+              { value: 'bug', label: 'Bugs only' },
+              { value: 'task', label: 'Tasks only' },
+            ]}
             value={typeFilter}
-            onChange={(event) => onTypeChange(event.target.value as TaskFilterValues['typeFilter'])}
-          >
-            <option value="all">Tasks and bugs</option>
-            <option value="bug">Bugs only</option>
-            <option value="task">Tasks only</option>
-          </select>
-        </label>
+          />
+        </div>
         {showAssignees && (
-          <label className="grid gap-1 text-xs text-text-muted">
-            Assignee
-            <select
-              className="w-full rounded-md border border-border bg-input px-2 py-1.5 text-sm text-text outline-none transition focus:border-accent"
+          <div className="grid gap-1 text-xs text-text-muted">
+            <span>Assignee</span>
+            <SelectMenu
+              ariaLabel="Assignee"
+              buttonClassName="w-full rounded-xl bg-input py-1.5 font-medium"
+              onChange={(value) => onAssigneeChange(value)}
+              options={[
+                { value: 'all', label: 'All assignees' },
+                ...assignees.map((assignee) => ({ value: assignee, label: `@${assignee}` })),
+              ]}
               value={assigneeFilter}
-              onChange={(event) => onAssigneeChange(event.target.value)}
-            >
-              <option value="all">All assignees</option>
-              {assignees.map((assignee) => (
-                <option key={assignee} value={assignee}>@{assignee}</option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
         )}
-        <label className="grid gap-1 text-xs text-text-muted">
-          Label / sprint
-          <select
-            className="w-full rounded-md border border-border bg-input px-2 py-1.5 text-sm text-text outline-none transition focus:border-accent"
+        <div className="grid gap-1 text-xs text-text-muted">
+          <span>Label / sprint</span>
+          <SelectMenu
+            ariaLabel="Label"
+            buttonClassName="w-full rounded-xl bg-input py-1.5 font-medium"
+            onChange={(value) => onLabelChange(value)}
+            options={[
+              { value: 'all', label: 'All labels' },
+              { value: 'none', label: 'No label' },
+              ...labels.map((label) => ({ value: label, label: `#${label}` })),
+            ]}
             value={labelFilter}
-            onChange={(event) => onLabelChange(event.target.value)}
-          >
-            <option value="all">All labels</option>
-            <option value="none">No label</option>
-            {labels.map((label) => (
-              <option key={label} value={label}>#{label}</option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         <label className="grid gap-1 text-xs text-text-muted">
           Search regex
           <div className="relative">

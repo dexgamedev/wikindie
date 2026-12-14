@@ -5,9 +5,11 @@ import { cardTypeLabel } from '../../lib/cardType'
 import { setActiveDragSource } from '../../lib/kanban'
 import { priorityColor, priorityDotClass, priorityLabel } from '../../lib/priority'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
+import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
 import { AssigneeStack } from '../ui/AssigneeBadges'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { PageIcon } from '../ui/PageIcon'
+import { formatShortAge } from '../layout/NeedsYouBanner'
 import { KanbanCardDialog } from './KanbanCardDialog'
 
 export function KanbanCard({
@@ -35,7 +37,7 @@ export function KanbanCard({
   users: string[]
   onMove: (fromColumn: number, fromCard: number, toColumn: number) => void
   onUpdate: (board: KanbanBoard) => void
-  onAddComment: (input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string }) => Promise<void>
+  onAddComment: (input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string; clearWaiting?: boolean }) => Promise<void>
   onUpdateComment: (commentId: string, body: string) => Promise<void>
   onDeleteComment: (commentId: string) => Promise<void>
 }) {
@@ -77,10 +79,12 @@ export function KanbanCard({
     setDialogOpen(true)
   }
 
+  const columnStatus = board.columns[columnIndex]?.status
+
   return (
     <>
       <article
-        className="relative rounded-md border border-border bg-card px-3 py-3 shadow-sm shadow-shadow hover:border-accent sm:px-4 sm:py-4"
+        className={`relative cursor-pointer rounded-2xl border-[1.5px] px-3.5 py-2.5 shadow-hard-sm transition hover:-translate-y-0.5 hover:shadow-hard ${card.waiting ? 'border-note-amber-edge bg-note-amber' : columnStatus === 'in_progress' ? 'border-note-sage-edge bg-note-sage' : 'border-edge bg-note-cream'}`}
         draggable={editable}
         onClick={openDialog}
         onDragEnd={(event) => {
@@ -99,26 +103,52 @@ export function KanbanCard({
           event.dataTransfer.setData('text/plain', `${columnIndex}:${cardIndex}`)
         }}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="block min-w-0 text-left text-sm text-text">
               {(card.id || card.archived || labels.length > 0) && (
-                <span className="mb-1 flex flex-wrap gap-1">
-                  {card.id && <span className="rounded-full border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{card.id}</span>}
-                  {card.archived && <span className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">Archived</span>}
-                  {labels.slice(0, 3).map((label) => <span key={label} className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">#{label}</span>)}
-                  {labels.length > 3 && <span className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">+{labels.length - 3}</span>}
+                <span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-text-muted">
+                  {card.id && <span className="font-medium text-accent">{card.id}</span>}
+                  {card.archived && <span>archived</span>}
+                  {labels.slice(0, 3).map((label) => <span key={label}>#{label}</span>)}
+                  {labels.length > 3 && <span>+{labels.length - 3}</span>}
                 </span>
               )}
               <span className="flex min-w-0 items-start gap-1.5">
                 {card.priority && <span className={`${priorityDotClass} ${priorityColor(card.priority)}`} title={priorityLabel(card.priority)} />}
-                <CardTypeIcon className="mt-[3px] size-3.5" title={`${cardTypeLabel(card.type)} card`} type={card.type} />
-                <span className="block min-w-0 break-words">{card.title}</span>
+                {card.type === 'bug' && <CardTypeIcon className="mt-[3px] size-3.5" title={`${cardTypeLabel(card.type)} card`} type={card.type} />}
+                <span className="block min-w-0 break-words font-medium leading-snug text-text-heading">{card.title}</span>
               </span>
-              {(card.description || commentCount > 0) && (
-                <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-text-muted">
-                  {card.description && <span className="whitespace-nowrap">Has details</span>}
-                  {commentCount > 0 && <span className="whitespace-nowrap">{commentCount} comment{commentCount === 1 ? '' : 's'}</span>}
+              {card.waiting && (
+                <p className="mt-1.5 rounded-xl bg-card/70 px-2.5 py-1.5 text-xs font-medium leading-snug text-text-heading">
+                  {card.waiting.question}
+                </p>
+              )}
+              {columnStatus === 'in_progress' && (cardAgentName(card, 'active') || card.startedAt) && (
+                <span className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] text-text-muted">
+                  {cardAgentName(card, 'active') ? (
+                    <AgentBadge compact live name={cardAgentName(card, 'active')!} />
+                  ) : (
+                    <span className="size-1.5 rounded-full bg-success" />
+                  )}
+                  {card.startedAt && <span>{formatShortAge(card.startedAt)}</span>}
+                </span>
+              )}
+              {columnStatus !== 'in_progress' && columnStatus !== 'done' && !card.waiting && card.agent && (
+                <span className="mt-1.5 inline-flex">
+                  <AgentBadge compact name={card.agent} />
+                </span>
+              )}
+              {columnStatus === 'done' && (card.summary || card.completedAt || cardAgentName(card, 'shipped')) && (
+                <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
+                  {cardAgentName(card, 'shipped') && <AgentBadge compact name={cardAgentName(card, 'shipped')!} />}
+                  {card.summary && <span className="truncate">{card.summary}</span>}
+                  {card.completedAt && <span className="font-mono text-[11px]">{formatShortAge(card.completedAt)}</span>}
+                </span>
+              )}
+              {commentCount > 0 && (
+                <span className="mt-1 block font-mono text-[11px] text-text-muted">
+                  {commentCount} note{commentCount === 1 ? '' : 's'}
                 </span>
               )}
             </div>
@@ -179,8 +209,12 @@ export function KanbanCard({
         card={card}
         editable={editable}
         availableLabels={availableLabels}
+        columns={board.columns}
+        columnIndex={columnIndex}
+        onMoveColumn={moveToColumn}
+        onDismissWaiting={() => updateCard({ waiting: undefined })}
         onClose={() => setDialogOpen(false)}
-        onAddComment={(body) => onAddComment({ taskId: card.id, cardUid: card.uid, columnId: board.columns[columnIndex].id, index: cardIndex, body })}
+        onAddComment={(body, clearWaiting) => onAddComment({ taskId: card.id, cardUid: card.uid, columnId: board.columns[columnIndex].id, index: cardIndex, body, clearWaiting })}
         onUpdateComment={onUpdateComment}
         onDeleteComment={onDeleteComment}
         onSave={updateCard}
