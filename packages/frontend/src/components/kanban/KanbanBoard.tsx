@@ -1,12 +1,12 @@
-import { ArrowLeft, Check, CheckCircle2, ListChecks, Plus, Settings } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Check, CheckCircle2, ListChecks, Plus, Settings } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, type CardPriority, type CardType, type KanbanBoard as Board, type KanbanCard as Card, type PageBundle, type TaskIdSettings } from '../../lib/api'
 import { cardTypeLabel, cardTypeOptions } from '../../lib/cardType'
 import { createKanbanColumn, getActiveColumnReorderSource, hasColumnDragPayload, isDoneColumn, sortBoardByPriority } from '../../lib/kanban'
-import { breadcrumbsFromPath, findTreeNode, goBack, pageNameFromPath, pageUrl } from '../../lib/paths'
+import { pageNameFromPath } from '../../lib/paths'
 import { priorityColor, priorityLabel, priorityRank } from '../../lib/priority'
-import { canWrite, useAuthStore, useFilesStore, useGuestMode, useTaskFiltersStore } from '../../lib/store'
+import { canWrite, useAuthStore, useGuestMode, useTaskFiltersStore } from '../../lib/store'
 import { compileSearchRegex, defaultTaskFilters, hasAppliedFilters, matchesKanbanCardFilters, type TaskFilterValues } from '../../lib/taskFilters'
 import { useMobileTaskPanel } from '../layout/AppLayout'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
@@ -81,9 +81,7 @@ export function KanbanBoard({
   frontmatter?: Record<string, unknown>
   onPageChange?: (page: PageBundle) => void
 }) {
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tree = useFilesStore((state) => state.tree)
   const role = useAuthStore((state) => state.role)
   const isGuestMode = useGuestMode()
   const filterPagePath = useTaskFiltersStore((state) => state.pagePath)
@@ -115,14 +113,6 @@ export function KanbanBoard({
     setViewModeState(mode)
     localStorage.setItem(boardViewStorageKey, mode)
   }
-  const breadcrumbs = useMemo(
-    () => breadcrumbsFromPath(path).map((c) => ({
-      ...c,
-      label: findTreeNode(tree, c.path)?.title ?? c.label,
-    })),
-    [path, tree],
-  )
-  const showBreadcrumbs = breadcrumbs.length > 1
   const displayTitle = title || pageNameFromPath(path)
   const cardCount = useMemo(() => board.columns.reduce((sum, column) => sum + column.cards.length, 0), [board])
   const doneCount = useMemo(() => board.columns.reduce((sum, column) => sum + (isDoneColumn(column) ? column.cards.filter((card) => !card.archived).length : 0), 0), [board])
@@ -382,31 +372,11 @@ export function KanbanBoard({
 
   return (
     <section className="flex h-full min-h-0 flex-col" onDragEnter={acceptColumnDrag} onDragOver={acceptColumnDrag}>
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-content px-3 md:px-5">
-        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
-            onClick={() => goBack(navigate)}
-            title="Go back"
-            aria-label="Go back"
-          >
-            <ArrowLeft size={15} />
-          </button>
-          <PageIcon icon={icon} fallback="board" className="hidden size-4 shrink-0 sm:inline-flex" />
-          <nav className="flex min-w-0 items-center gap-1 overflow-hidden text-sm text-text-muted" aria-label="Page breadcrumbs">
-            {(showBreadcrumbs ? breadcrumbs : [{ label: displayTitle, path }]).map((crumb, index) => (
-              <Fragment key={crumb.path}>
-                {showBreadcrumbs && breadcrumbs.length > 2 && index === breadcrumbs.length - 2 && <span className="shrink-0 rounded px-1 py-1 text-text-muted/70 sm:hidden">...</span>}
-                <span className={`flex min-w-0 items-center gap-1 ${showBreadcrumbs && breadcrumbs.length > 2 && index < breadcrumbs.length - 2 ? 'hidden sm:flex' : ''}`}>
-                  {index > 0 && <span className="text-text-muted/50">/</span>}
-                  <Link className="max-w-[120px] truncate rounded px-1 py-0.5 text-text-heading hover:bg-surface-hover sm:max-w-[160px] md:max-w-[220px]" to={pageUrl(crumb.path)}>
-                    {crumb.label}
-                  </Link>
-                </span>
-              </Fragment>
-            ))}
-          </nav>
-        </div>
+      <header className="mx-2 mt-2 flex h-12 shrink-0 items-center justify-between gap-3 rounded-full border-[1.5px] border-edge bg-card/90 pl-4 pr-1.5 shadow-hard-sm backdrop-blur-sm sm:mx-3">
+        <h1 className="flex min-w-0 items-center gap-2 font-display text-base font-bold text-text-heading">
+          <PageIcon icon={icon} fallback="board" className="shrink-0" />
+          <span className="truncate">{displayTitle}</span>
+        </h1>
         <div className="flex shrink-0 items-center gap-2">
           {saving && (
             <span className="font-mono text-[11px] text-text-muted">Saving...</span>
@@ -431,7 +401,7 @@ export function KanbanBoard({
           </div>
           {mayWrite && viewMode === 'board' && <Button className="hidden py-1 sm:inline-flex" onClick={() => setAddingColumn((v) => !v)}>{addingColumn ? 'Close' : 'Add column'}</Button>}
           <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text xl:hidden"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
             onClick={openTasks}
             title="Task overview"
             aria-label="Open task overview"

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowUpRight, Filter, ListChecks, PanelRightClose, PanelRightOpen, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Filter, ListChecks, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type BoardSummary, type TaskInfo, type TaskOverviewScope } from '../../lib/api'
@@ -49,16 +49,10 @@ function taskPreviewOrder(tasks: TaskInfo[]) {
 }
 
 export function TaskPanel({
-  collapsed,
-  mobileOpen = false,
-  onCloseMobile,
-  onToggleCollapsed,
+  onClose,
   pagePath,
 }: {
-  collapsed: boolean
-  mobileOpen?: boolean
-  onCloseMobile?: () => void
-  onToggleCollapsed: () => void
+  onClose: () => void
   pagePath: string
 }) {
   const [boards, setBoards] = useState<BoardSummary[]>([])
@@ -223,57 +217,19 @@ export function TaskPanel({
     }
   }
 
-  const collapsedPanel = (
-    <aside className="hidden w-[48px] shrink-0 flex-col items-center overflow-hidden border-l border-border bg-sidebar py-2.5 transition-[width,padding] duration-200 xl:flex">
-      <button
-        className="grid size-8 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
-        onClick={onToggleCollapsed}
-        title="Expand task panel"
-        aria-label="Expand task panel"
-        type="button"
-      >
-        <PanelRightOpen size={16} />
-      </button>
-
-      <div className="mt-4 flex flex-1 flex-col items-center gap-3">
-        <div className="grid size-8 place-items-center rounded-md text-text-muted" title="Task overview">
-          <ListChecks size={15} />
-        </div>
-        {loading ? (
-          <div className="grid size-9 place-items-center rounded-full border border-border bg-input text-text-muted" title="Loading task overview">
-            <RefreshCw size={15} className="animate-spin" />
-          </div>
-        ) : (
-          <div className="grid size-11 place-items-center rounded-full border border-accent/40 bg-accent/10 text-xs font-bold text-text" title={`${totals.percent}% complete`}>
-            {totals.percent}%
-          </div>
-        )}
-        <div className="rounded-full border border-border bg-input px-2 py-1 text-[10px] font-semibold text-text-muted" title={isBoardScope ? 'Current board scope' : `${visibleBoards.length} visible boards`}>
-          {visibleBoards.length}
-        </div>
-        {hasFilterInput && <span className="size-2 rounded-full bg-accent" title="Filters active" />}
-        {highOpenCount > 0 && (
-          <div className="grid size-7 place-items-center rounded-full border border-danger/40 bg-danger/10 text-[10px] font-bold text-danger" title={`${highOpenCount} high-priority cards outside Done`}>
-            {highOpenCount}
-          </div>
-        )}
-      </div>
-    </aside>
-  )
-
-  const expandedPanel = (className: string, mobile = false) => (
+  const expandedPanel = (className: string) => (
     <aside className={className}>
       <div className="border-b border-border p-3">
         <div className="mb-2.5 flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
             <button
               className="grid size-9 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
-              onClick={mobile ? onCloseMobile : onToggleCollapsed}
-              title={mobile ? 'Close task panel' : 'Collapse task panel'}
-              aria-label={mobile ? 'Close task panel' : 'Collapse task panel'}
+              onClick={onClose}
+              title="Close task panel"
+              aria-label="Close task panel"
               type="button"
             >
-              {mobile ? <X size={18} /> : <PanelRightClose size={18} />}
+              <X size={18} />
             </button>
             <div className="min-w-0">
               <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-text-muted">
@@ -381,13 +337,8 @@ export function TaskPanel({
 
   return (
     <>
-      {mobileOpen && (
-        <>
-          <button className="fixed inset-0 z-30 bg-overlay xl:hidden" onClick={onCloseMobile ?? (() => {})} aria-label="Close task panel" type="button" />
-          {expandedPanel('fixed right-0 top-0 z-40 flex h-dvh w-[min(320px,calc(100vw-1.5rem))] flex-col overflow-hidden border-l border-border bg-sidebar xl:hidden', true)}
-        </>
-      )}
-      {collapsed ? collapsedPanel : expandedPanel('hidden w-[300px] shrink-0 flex-col overflow-hidden border-l border-border bg-sidebar transition-[width,padding] duration-200 xl:flex')}
+      <button className="fixed inset-0 z-40 bg-overlay" onClick={onClose} aria-label="Close task panel" type="button" />
+      {expandedPanel('fixed right-0 top-0 z-50 flex h-dvh w-[min(340px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-l-3xl border-l-[1.5px] border-edge bg-card shadow-hard-lg')}
     </>
   )
 }

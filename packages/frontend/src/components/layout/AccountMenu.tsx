@@ -56,7 +56,7 @@ export function AccountMenu({ direction = 'down' }: { direction?: 'up' | 'down' 
   if (!token && publicReadonly) {
     return (
       <button
-        className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-text-muted transition hover:border-accent hover:text-text sm:text-sm"
+        className="flex h-9 shrink-0 items-center gap-2 rounded-full border-[1.5px] border-edge bg-surface px-3 text-xs font-medium text-text-muted transition hover:border-accent hover:text-text sm:text-sm"
         onClick={() => navigate('/login')}
         title="Guest · Read only"
         type="button"

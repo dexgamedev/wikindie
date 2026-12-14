@@ -1,9 +1,9 @@
-import { ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, Eye, ListChecks, Pencil, Plus, Save, Settings } from 'lucide-react'
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { CheckCircle2, ChevronDown, ChevronRight, Eye, ListChecks, Pencil, Plus, Save, Settings } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, type PageBundle, type PageSection } from '../../lib/api'
 import { useMobileTaskPanel } from '../layout/AppLayout'
-import { breadcrumbsFromPath, findTreeNode, goBack, pageNameFromPath, pageUrl } from '../../lib/paths'
+import { findTreeNode, pageNameFromPath, pageUrl } from '../../lib/paths'
 import { canDelete, canWrite, useAuthStore, useFilesStore } from '../../lib/store'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
 import { Button } from '../ui/Button'
@@ -63,7 +63,6 @@ export function Editor({
   onEditingChange?: (active: boolean) => void
   onPageChange: (page: PageBundle) => void
 }) {
-  const navigate = useNavigate()
   const tree = useFilesStore((state) => state.tree)
   const role = useAuthStore((state) => state.role)
   const mayWrite = canWrite(role)
@@ -96,14 +95,6 @@ export function Editor({
   )
 
   const childPages = useMemo(() => findTreeNode(tree, page.path)?.children ?? [], [page.path, tree])
-  const breadcrumbs = useMemo(
-    () => breadcrumbsFromPath(page.path).map((c) => ({
-      ...c,
-      label: findTreeNode(tree, c.path)?.title ?? c.label,
-    })),
-    [page.path, tree],
-  )
-  const showBreadcrumbs = breadcrumbs.length > 1
   const stats = useMemo(() => {
     const sectionContent = Object.values(sectionDrafts).map((section) => section.content)
     return textStats([editing ? content : savedContent, ...sectionContent].join('\n\n'))
@@ -237,31 +228,12 @@ export function Editor({
   }
 
   return (
-    <section className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-content px-3 md:px-5">
-        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
-            onClick={() => goBack(navigate)}
-            title="Go back"
-            aria-label="Go back"
-          >
-            <ArrowLeft size={15} />
-          </button>
-          <nav className="flex min-w-0 items-center gap-1 overflow-hidden text-sm text-text-muted" aria-label="Page breadcrumbs">
-            {(showBreadcrumbs ? breadcrumbs : [{ label: title, path: page.path }]).map((crumb, index) => (
-              <Fragment key={crumb.path}>
-                {showBreadcrumbs && breadcrumbs.length > 2 && index === breadcrumbs.length - 2 && <span className="shrink-0 rounded px-1 py-1 text-text-muted/70 sm:hidden">...</span>}
-                <span className={`flex min-w-0 items-center gap-1 ${showBreadcrumbs && breadcrumbs.length > 2 && index < breadcrumbs.length - 2 ? 'hidden sm:flex' : ''}`}>
-                  {index > 0 && <span className="text-text-muted/50">/</span>}
-                  <Link className="max-w-[120px] truncate rounded px-1 py-0.5 text-text-heading hover:bg-surface-hover sm:max-w-[160px] md:max-w-[220px]" to={pageUrl(crumb.path)}>
-                    {crumb.label}
-                  </Link>
-                </span>
-              </Fragment>
-            ))}
-          </nav>
-        </div>
+    <section className="mx-2 mt-2 flex h-[calc(100%-0.5rem)] min-h-0 flex-col overflow-hidden rounded-t-3xl border-[1.5px] border-b-0 border-edge bg-content shadow-hard sm:mx-3 sm:mt-3 sm:h-[calc(100%-0.75rem)]">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-6">
+        <h1 className="flex min-w-0 items-center gap-2 font-display text-base font-bold text-text-heading">
+          <PageIcon icon={icon} fallback="page" className="shrink-0" />
+          <span className="truncate">{title}</span>
+        </h1>
 
         <div className="flex shrink-0 items-center gap-2">
           {status !== 'saved' && (
@@ -287,7 +259,7 @@ export function Editor({
             </div>
           )}
           <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text xl:hidden"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
             onClick={openTasks}
             title="Task overview"
             aria-label="Open task overview"

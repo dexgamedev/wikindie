@@ -39,3 +39,11 @@ export function goBack(navigate: { (delta: number): void; (to: string): void }) 
   if (window.history.length > 1) navigate(-1)
   else navigate('/')
 }
+
+export function flattenTree(nodes: TreeNode[]): TreeNode[] {
+  return nodes.flatMap((node) => [node, ...flattenTree(node.children ?? [])])
+}
+
+export function countDescendants(node: TreeNode): number {
+  return (node.children ?? []).reduce((sum, child) => sum + 1 + countDescendants(child), 0)
+}
