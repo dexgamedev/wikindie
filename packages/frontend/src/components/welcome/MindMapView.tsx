@@ -130,12 +130,26 @@ function layoutConstellation(children: TreeNode[], hub: { id: string; title: str
   return { nodes, bounds, radius: r }
 }
 
-// High-contrast die-cut brain-dump node silhouettes (GPU-friendly while scaling).
-const kindClass: Record<ConstellationNode['kind'], string> = {
-  root: 'border-[3px] border-hero-edge bg-accent-warm text-accent-foreground font-display text-[21px] font-extrabold tracking-tight shadow-hard-lg',
-  branch: 'border-[2.5px] border-hero-edge/85 bg-card text-text-heading font-display text-[17px] font-bold tracking-tight shadow-hard',
-  board: 'border-[2.5px] border-note-sage-edge bg-note-sage text-text-heading font-display text-[16px] font-bold shadow-hard-sm',
-  page: 'border-2 border-edge bg-pane-next text-text-heading font-display text-[16px] font-semibold shadow-hard-sm',
+// High-contrast die-cut brain-dump node silhouettes (opaque fills so SVG edges never show through).
+const kindBase: Record<ConstellationNode['kind'], string> = {
+  root: 'border-[3px] bg-accent-warm text-accent-foreground font-display text-[21px] font-extrabold tracking-tight',
+  branch: 'border-[2.5px] bg-card text-text-heading font-display text-[17px] font-bold tracking-tight',
+  board: 'border-[2.5px] bg-note-sage text-text-heading font-display text-[16px] font-bold',
+  page: 'border-2 bg-pane-next text-text-heading font-display text-[16px] font-semibold',
+}
+
+const kindIdleChrome: Record<ConstellationNode['kind'], string> = {
+  root: 'border-hero-edge shadow-hard-lg',
+  branch: 'border-hero-edge/85 shadow-hard',
+  board: 'border-note-sage-edge shadow-hard-sm',
+  page: 'border-edge shadow-hard-sm',
+}
+
+const kindShadow: Record<ConstellationNode['kind'], string> = {
+  root: 'shadow-hard-lg',
+  branch: 'shadow-hard',
+  board: 'shadow-hard-sm',
+  page: 'shadow-hard-sm',
 }
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -712,10 +726,20 @@ export function MindMapView({
     const isDim = hoveringChild && hovered !== node.id && !isRoot
     const needsYou = isRoot ? 0 : waitingIn(node.id, branchy)
     const isPinned = Boolean(node.id && pinnedPaths.includes(node.id))
+    const isHovered = hovered === node.id && (!isRoot || Boolean(node.id))
+    const tooltipText = isRoot
+      ? node.id
+        ? `Open ${node.title}`
+        : 'Fit map'
+      : branchy
+        ? `Explore ${node.title} · ${node.childCount} inside`
+        : `Open ${node.title}`
     return (
       <div
         key={`${hub?.id || 'atlas'}:${key}`}
-        className={`group absolute flex items-center rounded-full transition-opacity duration-200 ${kindClass[node.kind]} ${isDim ? 'opacity-35' : 'opacity-100'} ${hovered === node.id ? 'border-accent' : ''}`}
+        className={`group absolute flex items-center rounded-full transition-[background-color,border-color,box-shadow] duration-200 ${kindBase[node.kind]} ${
+          isDim ? 'z-0 border-border shadow-none' : isHovered ? `z-20 border-accent ${kindShadow[node.kind]}` : `z-10 ${kindIdleChrome[node.kind]}`
+        }`}
         data-depth={isRoot ? 0 : 1}
         data-mind-node={key}
         onDoubleClick={() => node.id && openFullNode(node.id)}
@@ -729,11 +753,19 @@ export function MindMapView({
           transform: `scale(${node.scale})`,
         }}
       >
-        {needsYou > 0 && <span className="pointer-events-none absolute -inset-[5px] rounded-full border-[2.5px] border-accent" />}
         {needsYou > 0 && (
           <span
-            className="pointer-events-none absolute -left-2 -top-2.5 grid h-6 min-w-6 place-items-center rounded-full border-2 border-hero-edge bg-accent-warm px-1.5 font-mono text-[11px] font-bold text-accent-foreground"
-            title={`${needsYou} waiting`}
+            className={`pointer-events-none absolute -inset-[5px] rounded-full border-[2.5px] border-accent transition-opacity duration-200 ${
+              isDim ? 'opacity-35' : 'opacity-100'
+            }`}
+          />
+        )}
+        {needsYou > 0 && (
+          <span
+            aria-label={`${needsYou} waiting`}
+            className={`pointer-events-none absolute -left-2 -top-2.5 grid h-6 min-w-6 place-items-center rounded-full border-2 border-hero-edge bg-accent-warm px-1.5 font-mono text-[11px] font-bold text-accent-foreground transition-opacity duration-200 ${
+              isDim ? 'opacity-40' : 'opacity-100'
+            }`}
           >
             {needsYou}
           </span>
@@ -744,7 +776,7 @@ export function MindMapView({
             aria-pressed={isPinned}
             className={`absolute -right-2 -top-2.5 z-10 grid size-7 place-items-center rounded-full border-2 shadow-hard-sm transition ${
               isPinned
-                ? 'border-hero-edge bg-accent-warm text-accent-foreground opacity-100 hover:brightness-105'
+                ? `border-hero-edge bg-accent-warm text-accent-foreground hover:brightness-105 ${isDim ? 'opacity-40' : 'opacity-100'}`
                 : 'border-edge bg-card text-text-heading opacity-0 hover:border-accent hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
             }`}
             onClick={(event) => {
@@ -752,24 +784,17 @@ export function MindMapView({
               togglePin(node.id)
             }}
             onPointerDown={(event) => event.stopPropagation()}
-            title={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
             type="button"
           >
             <Pin size={13} className={isPinned ? 'fill-current' : ''} strokeWidth={2.5} />
           </button>
         )}
         <button
-          className={`flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-full text-left ${isRoot ? 'justify-center px-5' : 'pl-4 pr-2.5'}`}
+          aria-label={tooltipText}
+          className={`flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-full text-left transition-opacity duration-200 ${
+            isRoot ? 'justify-center px-5' : 'pl-4 pr-2.5'
+          } ${isDim ? 'opacity-40' : 'opacity-100'}`}
           onClick={() => onNodeClick(node)}
-          title={
-            isRoot
-              ? node.id
-                ? `Open ${node.title} page (click or zoom in)`
-                : 'Fit map'
-              : branchy
-                ? `${node.title}: zoom in or click to explore ${node.childCount} inside (double-click to open page)`
-                : `${node.title}: zoom in or click to open`
-          }
           type="button"
         >
           {isRoot && !hubNode ? (
@@ -786,18 +811,30 @@ export function MindMapView({
           <span className="truncate">{node.title}</span>
         </button>
         {node.kind === 'board' && (
-          <span className="mr-3 shrink-0 rounded-full border border-success/50 bg-card px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-success">
+          <span
+            className={`mr-3 shrink-0 rounded-full border border-success/50 bg-card px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-success transition-opacity duration-200 ${
+              isDim ? 'opacity-40' : 'opacity-100'
+            }`}
+          >
             Board
           </span>
         )}
         {branchy && (
           <span
-            className="mr-3 flex h-7 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-surface px-2.5 font-mono text-[12px] font-bold tabular-nums text-text-heading"
-            title={`${node.childCount} pages inside`}
+            aria-label={`${node.childCount} pages inside`}
+            className={`mr-3 flex h-7 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-surface px-2.5 font-mono text-[12px] font-bold tabular-nums text-text-heading transition-opacity duration-200 ${
+              isDim ? 'opacity-40' : 'opacity-100'
+            }`}
           >
             +{node.childCount}
           </span>
         )}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[calc(100%+10px)] z-40 max-w-[260px] -translate-x-1/2 translate-y-0.5 truncate rounded-full border-[1.5px] border-chrome-edge bg-chrome px-3 py-1 font-sans text-[11px] font-semibold leading-none text-text-heading opacity-0 shadow-hard-sm backdrop-blur-md transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100"
+        >
+          {tooltipText}
+        </span>
       </div>
     )
   }

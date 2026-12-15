@@ -355,19 +355,30 @@ export function PageSectionMap({
                 <button
                   key={section.key}
                   aria-label={`Open section ${section.title}`}
-                  className={`group absolute flex items-center gap-2.5 rounded-full border-[2.5px] bg-card px-5 text-left font-display text-[16.5px] font-bold tracking-tight text-text-heading shadow-hard transition-[opacity,border-color,transform] duration-200 hover:-translate-y-0.5 ${
-                    isDim ? 'opacity-35' : 'opacity-100'
-                  } ${isHovered ? 'border-accent' : 'border-edge hover:border-accent'}`}
+                  className={`group absolute flex items-center gap-2.5 rounded-full border-[2.5px] px-5 text-left font-display text-[16.5px] font-bold tracking-tight text-text-heading transition-[background-color,border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
+                    isDim
+                      ? 'z-0 border-border bg-surface shadow-none'
+                      : isHovered
+                        ? 'z-20 border-accent bg-card shadow-hard'
+                        : 'z-10 border-edge bg-card shadow-hard hover:border-accent'
+                  }`}
                   data-section-key={section.key}
                   onClick={() => onOpenSection(section)}
                   onPointerEnter={() => setHoveredKey(section.key)}
                   onPointerLeave={() => setHoveredKey((current) => (current === section.key ? '' : current))}
                   style={{ left: x - PILL_W / 2, top: y - PILL_H / 2, width: PILL_W, height: PILL_H }}
-                  title={`Open ${section.title}`}
                   type="button"
                 >
-                  <span className="size-2.5 shrink-0 rounded-full bg-accent" />
-                  <span className="min-w-0 flex-1 truncate">{section.title}</span>
+                  <span className={`flex min-w-0 flex-1 items-center gap-2.5 transition-opacity duration-200 ${isDim ? 'opacity-40' : 'opacity-100'}`}>
+                    <span className="size-2.5 shrink-0 rounded-full bg-accent" />
+                    <span className="min-w-0 flex-1 truncate">{section.title}</span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 top-[calc(100%+10px)] z-40 max-w-[260px] -translate-x-1/2 translate-y-0.5 truncate rounded-full border-[1.5px] border-chrome-edge bg-chrome px-3 py-1 font-sans text-[11px] font-semibold leading-none text-text-heading opacity-0 shadow-hard-sm backdrop-blur-md transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+                  >
+                    Open {section.title}
+                  </span>
                 </button>
               )
             })}
@@ -376,7 +387,7 @@ export function PageSectionMap({
             {hasMainDump && mainSection ? (
               <article
                 aria-label={`Open ${title} main notes`}
-                className={`group absolute flex cursor-pointer flex-col overflow-hidden rounded-3xl border-[3px] bg-card shadow-hard-lg transition ${
+                className={`group absolute z-10 flex cursor-pointer flex-col overflow-hidden rounded-3xl border-[3px] bg-card shadow-hard-lg transition ${
                   hoveringHub ? 'border-accent' : 'border-hero-edge'
                 }`}
                 onClick={() => onOpenSection(mainSection)}
@@ -401,18 +412,26 @@ export function PageSectionMap({
               </article>
             ) : (
               <button
-                className={`absolute flex items-center justify-center gap-2.5 rounded-full border-[3px] bg-accent-warm px-5 font-display text-[20px] font-extrabold tracking-tight text-accent-foreground shadow-hard-lg transition ${
+                aria-label={mainSection && mayWrite ? `Edit ${title} main notes` : title}
+                className={`group absolute z-10 flex items-center justify-center gap-2.5 rounded-full border-[3px] bg-accent-warm px-5 font-display text-[20px] font-extrabold tracking-tight text-accent-foreground shadow-hard-lg transition ${
                   hoveringHub ? 'border-accent' : 'border-hero-edge'
                 }`}
                 onClick={() => mainSection && onOpenSection(mainSection, mayWrite)}
                 onPointerEnter={() => setHoveredKey('__hub__')}
                 onPointerLeave={() => setHoveredKey((current) => (current === '__hub__' ? '' : current))}
                 style={{ left: -hubW / 2, top: -hubH / 2, width: hubW, height: hubH }}
-                title={mainSection ? `Edit ${title} main notes` : title}
                 type="button"
               >
                 <PageIcon icon={icon} fallback="page" className="shrink-0 text-[22px]" />
                 <span className="truncate">{title}</span>
+                {mainSection && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 top-[calc(100%+10px)] z-40 max-w-[260px] -translate-x-1/2 translate-y-0.5 truncate rounded-full border-[1.5px] border-chrome-edge bg-chrome px-3 py-1 font-sans text-[11px] font-semibold leading-none text-text-heading opacity-0 shadow-hard-sm backdrop-blur-md transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+                  >
+                    {mayWrite ? `Edit ${title} notes` : `Open ${title}`}
+                  </span>
+                )}
               </button>
             )}
           </div>
