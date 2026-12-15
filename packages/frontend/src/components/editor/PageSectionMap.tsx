@@ -2,6 +2,8 @@ import { Pencil } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { previewMarkdown, type PageSectionItem } from '../../lib/pageSections'
+import { atlasUrl } from '../../lib/paths'
+import { useRuntimeConfigStore } from '../../lib/store'
 import { PageIcon } from '../ui/PageIcon'
 import { ZoneHeader } from '../ui/ZoneHeader'
 import { MarkdownPreview } from './MarkdownPreview'
@@ -239,13 +241,14 @@ export function PageSectionMap({
       if (wheelAccumRef.current >= outThreshold) {
         exitingRef.current = true
         if (wheelDecayRef.current !== null) window.clearTimeout(wheelDecayRef.current)
+        const target = atlasUrl(useRuntimeConfigStore.getState().config?.publicDefaultPage)
         if (prefersReducedMotion()) {
-          navigate('/', { state: { returnFromPath: pagePath } })
+          navigate(target, { state: { returnFromPath: pagePath } })
         } else {
           el.style.transition = 'opacity 140ms ease-out'
           el.style.opacity = '0'
           window.setTimeout(() => {
-            navigate('/', { state: { returnFromPath: pagePath } })
+            navigate(target, { state: { returnFromPath: pagePath } })
           }, 130)
         }
         return

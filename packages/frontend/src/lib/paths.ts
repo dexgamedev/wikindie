@@ -4,6 +4,14 @@ export function pageUrl(path: string) {
   return `/page/${encodePath(path)}`
 }
 
+export function atlasUrl(publicDefaultPage?: string) {
+  return publicDefaultPage ? '/atlas' : '/'
+}
+
+export function isAtlasPath(pathname: string) {
+  return pathname === '/' || pathname === '/atlas'
+}
+
 export function pagePathFromLocation(pathname: string) {
   if (!pathname.startsWith('/page/')) return ''
   try {

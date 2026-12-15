@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { atlasUrl } from '../lib/paths'
+import { useRuntimeConfigStore } from '../lib/store'
 
 /**
  * Zooms back out to the Mind Map from an open Page or Board on mouse-wheel-down
@@ -73,14 +75,15 @@ export function useZoomOutToMap({
       if (accumRef.current >= threshold) {
         triggeredRef.current = true
         if (decayTimer.current !== null) window.clearTimeout(decayTimer.current)
+        const target = atlasUrl(useRuntimeConfigStore.getState().config?.publicDefaultPage)
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
         if (reduced) {
-          navigate('/', { state: { returnFromPath: pagePath } })
+          navigate(target, { state: { returnFromPath: pagePath } })
         } else {
           el.style.transition = 'opacity 140ms ease-out'
           el.style.opacity = '0'
           window.setTimeout(() => {
-            navigate('/', { state: { returnFromPath: pagePath } })
+            navigate(target, { state: { returnFromPath: pagePath } })
           }, 130)
         }
       } else {

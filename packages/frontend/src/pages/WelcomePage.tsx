@@ -41,8 +41,8 @@ export function WelcomePage() {
   }, [routeState?.mapFocus, routeState?.returnFromPath, tree])
 
   const handleReturnHandled = useCallback(() => {
-    if (location.state) navigate('/', { replace: true, state: null })
-  }, [location.state, navigate])
+    if (location.state) navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
 
   return (
     <div className="flex h-full min-h-0 flex-col">

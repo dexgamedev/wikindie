@@ -5,8 +5,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDismiss } from '../../hooks/useDismiss'
 import { useTheme } from '../../hooks/useTheme'
 import type { TaskInfo, TreeNode } from '../../lib/api'
-import { breadcrumbsFromPath, findTreeNode, flattenTree, pageUrl } from '../../lib/paths'
-import { canWrite, useAuthStore, useFilesStore, usePinnedPagesStore } from '../../lib/store'
+import { atlasUrl, breadcrumbsFromPath, findTreeNode, flattenTree, isAtlasPath, pageUrl } from '../../lib/paths'
+import { canWrite, useAuthStore, useFilesStore, usePinnedPagesStore, useRuntimeConfigStore } from '../../lib/store'
 import { PageIcon } from '../ui/PageIcon'
 import { WikindieLogo } from '../ui/WikindieLogo'
 import { AccountMenu } from './AccountMenu'
@@ -357,8 +357,10 @@ export function LeftRail({ attentionItems, briefingOpen, pagePath, treeOpen, sea
   const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
   const unpin = usePinnedPagesStore((state) => state.unpin)
   const mayWrite = canWrite(useAuthStore((state) => state.role))
+  const publicDefaultPage = useRuntimeConfigStore((state) => state.config?.publicDefaultPage)
+  const atlasTarget = atlasUrl(publicDefaultPage)
   const onBoard = pagePath ? findTreeNode(tree, pagePath)?.type === 'board' : false
-  const onAtlas = location.pathname === '/'
+  const onAtlas = isAtlasPath(location.pathname)
 
   const pinnedNodes = useMemo(
     () => pinnedPaths.map((path) => findTreeNode(tree, path)).filter((node): node is TreeNode => Boolean(node)),
@@ -372,11 +374,11 @@ export function LeftRail({ attentionItems, briefingOpen, pagePath, treeOpen, sea
       aria-label="Main"
       className="relative z-30 flex flex-col items-center gap-1.5 border-r-[1.5px] border-border bg-panel py-3 max-[899px]:fixed max-[899px]:inset-x-3 max-[899px]:bottom-[max(10px,env(safe-area-inset-bottom))] max-[899px]:flex-row max-[899px]:justify-around max-[899px]:gap-0.5 max-[899px]:overflow-x-auto max-[899px]:rounded-2xl max-[899px]:border-[1.5px] max-[899px]:border-chrome-edge max-[899px]:bg-chrome max-[899px]:p-1.5 max-[899px]:backdrop-blur-md max-[899px]:[scrollbar-width:none]"
     >
-      <Link aria-label="Atlas home" className="mb-1.5 grid size-9 shrink-0 place-items-center transition-transform duration-300 hover:-rotate-6 hover:scale-105 max-[899px]:hidden" title="Wikindie Atlas" to="/">
+      <Link aria-label="Atlas home" className="mb-1.5 grid size-9 shrink-0 place-items-center transition-transform duration-300 hover:-rotate-6 hover:scale-105 max-[899px]:hidden" title="Wikindie Atlas" to={atlasTarget}>
         <WikindieLogo className="size-9" />
       </Link>
 
-      <RailButton active={onAtlas} icon={<Network size={18} />} label="Atlas" onClick={() => navigate('/')} />
+      <RailButton active={onAtlas} icon={<Network size={18} />} label="Atlas" onClick={() => navigate(atlasTarget)} />
       <RailButton active={treeOpen} icon={<FolderTree size={18} />} label="Pages tree" short="Tree" onClick={onToggleTree} />
       <RailButton active={searchOpen} icon={<Search size={18} />} label="Search" onClick={onOpenSearch} shortcut="Ctrl K" />
       <RailButton active={briefingOpen} badge={attentionItems.length} icon={<Activity size={18} className={attentionItems.length > 0 ? 'text-accent' : undefined} />} label="Briefing" onClick={onOpenBriefing} />
@@ -471,9 +473,11 @@ export function ContextPill({ pagePath, onOpenTree }: { pagePath: string; onOpen
   const crumbs = useMemo(() => breadcrumbsFromPath(pagePath).map((crumb) => ({ ...crumb, node: findTreeNode(tree, crumb.path) })), [pagePath, tree])
   useEffect(() => setOpen(false), [location.pathname])
 
+  const publicDefaultPage = useRuntimeConfigStore((state) => state.config?.publicDefaultPage)
+  const atlasTarget = atlasUrl(publicDefaultPage)
   const pill = 'flex h-9 max-w-[min(420px,calc(100vw-2rem))] items-center gap-2 rounded-full border-[1.5px] border-chrome-edge bg-chrome px-3.5 text-sm backdrop-blur-md'
 
-  if (location.pathname === '/') {
+  if (isAtlasPath(location.pathname)) {
     return (
       <div className={`absolute left-4 top-3.5 z-20 ${pill}`}>
         <Network size={14} className="shrink-0 text-accent" />
@@ -510,7 +514,7 @@ export function ContextPill({ pagePath, onOpenTree }: { pagePath: string; onOpen
       </button>
       {open && (
         <div className="absolute left-0 top-full mt-2 w-64 rounded-2xl border-[2.5px] border-edge bg-card p-1.5 shadow-hard-lg" role="dialog" aria-label="Location">
-          <Link className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-accent hover:bg-surface-hover" state={{ returnFromPath: pagePath }} to="/">
+          <Link className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-accent hover:bg-surface-hover" state={{ returnFromPath: pagePath }} to={atlasTarget}>
             <Network size={14} /> Atlas
           </Link>
           {ancestors.map((crumb, index) => (
