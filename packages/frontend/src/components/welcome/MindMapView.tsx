@@ -248,7 +248,7 @@ export function MindMapView({
       enteringRef.current = true
       cancelAnimationFrame(raf.current)
       raf.current = 0
-      const returnFocus = nodeId === focusNodeRef.current?.path ? parentPathOf(nodeId) : focus
+      const returnFocus = nodeId === focusNodeRef.current?.path ? nodeId : focus
       if (prefersReducedMotion()) {
         navigate(pageUrl(nodeId), { state: { fromMap: true, mapFocus: returnFocus } })
         return

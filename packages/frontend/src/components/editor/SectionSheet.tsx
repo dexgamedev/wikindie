@@ -1,5 +1,5 @@
 import { Eye, FileText, Pencil, Plus, Save, X } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PageBundle } from '../../lib/api'
 import { addSection, previewMarkdown, saveSection, sectionWriteEvents, type PageSectionItem } from '../../lib/pageSections'
@@ -38,16 +38,35 @@ export function SectionSheet({
   const [draft, setDraft] = useState(section.content)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [closing, setClosing] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const wheelAccumRef = useRef(0)
+  const wheelDecayRef = useRef<number | null>(null)
   const dirty = draft !== section.content || title !== section.title
   const titleEditable = section.kind === 'file' || section.kind === 'heading'
 
+  const closeSmoothly = () => {
+    if (closing) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      onClose()
+      return
+    }
+    setClosing(true)
+    window.setTimeout(onClose, 130)
+  }
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !dirty) onClose()
+      if (event.key === 'Escape' && !dirty) closeSmoothly()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dirty, onClose])
+  })
+
+  useEffect(() => () => {
+    if (wheelDecayRef.current !== null) window.clearTimeout(wheelDecayRef.current)
+  }, [])
 
   const save = async () => {
     if (!mayWrite || busy) return
@@ -69,16 +88,37 @@ export function SectionSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-overlay p-2 backdrop-blur-[2px] sm:p-6"
+      className={`fixed inset-0 z-50 grid place-items-center bg-overlay p-2 backdrop-blur-[2px] transition-opacity duration-150 sm:p-6 ${closing ? 'opacity-0' : 'opacity-100'}`}
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget && !dirty) onClose()
+        if (event.target === event.currentTarget && !dirty) closeSmoothly()
+      }}
+      onWheel={(event) => {
+        if (editing || dirty || closing) return
+        if (event.deltaY <= 0) {
+          wheelAccumRef.current = 0
+          return
+        }
+        const scroller = bodyRef.current
+        const canScroll = Boolean(scroller && scroller.scrollHeight > scroller.clientHeight + 4)
+        const atBottom = !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4
+        if (canScroll && !atBottom && !event.ctrlKey && !event.metaKey) return
+        wheelAccumRef.current += Math.min(120, event.deltaY)
+        if (wheelAccumRef.current >= 160) {
+          wheelAccumRef.current = 0
+          closeSmoothly()
+          return
+        }
+        if (wheelDecayRef.current !== null) window.clearTimeout(wheelDecayRef.current)
+        wheelDecayRef.current = window.setTimeout(() => {
+          wheelAccumRef.current = 0
+        }, 320)
       }}
       role="presentation"
     >
       <section
         aria-label={section.title}
         aria-modal="true"
-        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[3px] border-hero-edge bg-card shadow-hard-lg sm:max-h-[calc(100dvh-3rem)]"
+        className={`mm-page-enter flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[3px] border-hero-edge bg-card shadow-hard-lg transition-transform duration-150 sm:max-h-[calc(100dvh-3rem)] ${closing ? 'scale-95' : ''}`}
         role="dialog"
       >
         <header className={`${zoneBand} flex-wrap gap-y-2 px-4 py-2.5 sm:px-5`}>
@@ -127,7 +167,7 @@ export function SectionSheet({
           </button>
         </header>
         {error && <p className="shrink-0 border-b border-danger/30 bg-danger/10 px-5 py-2 text-sm text-danger">{error}</p>}
-        <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+        <div ref={bodyRef} className="workspace-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
           {editing ? (
             <Suspense fallback={<div className="grid min-h-[40vh] place-items-center text-sm text-text-muted">Loading editor...</div>}>
               <BlockEditor pageId={page.id} className="min-h-[40vh] w-full" value={draft} onChange={setDraft} />
