@@ -277,7 +277,7 @@ export const api = {
   users: () => request<{ users: { username: string }[] }>('/api/users'),
   attention: () => request<{ items: TaskInfo[] }>('/api/attention'),
   page: (path: string) => request<PageBundle>(`/api/page/${encodePath(path)}`),
-  taskOverview: (path: string) => request<TaskOverview>(`/api/page/${encodePath(path)}/tasks`),
+  allTasks: () => request<TaskOverview>('/api/tasks'),
   writePage: (path: string, content: string, frontmatter: Record<string, unknown>) =>
     request<PageBundle>(`/api/page/${encodePath(path)}`, {
       method: 'PUT',

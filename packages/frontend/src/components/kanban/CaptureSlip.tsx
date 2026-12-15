@@ -1,5 +1,5 @@
 import { CornerDownLeft } from 'lucide-react'
-import { useEffect, useRef, type FormEvent } from 'react'
+import { useEffect, useRef, type FormEvent, type RefObject } from 'react'
 import type { CardType, KanbanBoard } from '../../lib/api'
 import { cardTypeOptions } from '../../lib/cardType'
 import { isDoneColumn } from '../../lib/kanban'
@@ -28,15 +28,18 @@ export function captureTargets(board: KanbanBoard) {
 
 /**
  * Floating 340px capture slip beside the rail (a bottom sheet on phones). The draft lives in the
- * board, so Esc closes the slip and keeps what was typed.
+ * board, so Esc or a click outside closes the slip and keeps what was typed.
  */
-export function CaptureSlip({ board, draft, onChange, onSubmit, onClose }: {
+export function CaptureSlip({ anchorRef, board, draft, onChange, onSubmit, onClose }: {
+  /** The button that toggles the slip; clicking it is not a click outside. */
+  anchorRef: RefObject<HTMLElement | null>
   board: KanbanBoard
   draft: CaptureDraft
   onChange: (draft: CaptureDraft) => void
   onSubmit: (title: string, type: CardType, columnIndex: number, description?: string) => void
   onClose: () => void
 }) {
+  const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const targets = captureTargets(board)
   const nextUp = targets.find(({ column }) => column.status === 'next')?.index
@@ -44,6 +47,28 @@ export function CaptureSlip({ board, draft, onChange, onSubmit, onClose }: {
   const set = (patch: Partial<CaptureDraft>) => onChange({ ...draft, ...patch })
 
   useEffect(() => titleRef.current?.focus(), [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // An open dropdown takes the first Escape.
+      if (event.key !== 'Escape' || document.querySelector('[role="listbox"]')) return
+      event.preventDefault()
+      onClose()
+      anchorRef.current?.focus()
+    }
+    const onDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (formRef.current?.contains(target) || anchorRef.current?.contains(target) || target.closest('[role="listbox"]')) return
+      onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onDown)
+    }
+  }, [anchorRef, onClose])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -56,14 +81,9 @@ export function CaptureSlip({ board, draft, onChange, onSubmit, onClose }: {
 
   return (
     <form
+      ref={formRef}
       aria-label="New task"
-      className="absolute left-4 top-16 z-30 flex w-[340px] flex-col overflow-hidden rounded-2xl border-[2.5px] border-hero-edge bg-card shadow-hard-lg max-[899px]:inset-x-3 max-[899px]:bottom-3 max-[899px]:top-auto max-[899px]:w-auto"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        event.stopPropagation()
-        onClose()
-      }}
+      className="absolute left-4 top-16 z-30 flex w-[340px] flex-col overflow-hidden rounded-2xl border-[2.5px] border-hero-edge bg-card font-sans text-text shadow-hard-lg max-[899px]:inset-x-3 max-[899px]:bottom-3 max-[899px]:top-auto max-[899px]:w-auto"
       onSubmit={submit}
       role="dialog"
     >

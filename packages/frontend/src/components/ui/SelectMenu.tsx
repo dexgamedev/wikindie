@@ -144,7 +144,7 @@ export function SelectMenu({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={ariaLabel}
-        className={`inline-flex min-h-7 min-w-0 items-center justify-between gap-1.5 rounded-full border-[1.5px] border-edge bg-card px-3 py-1 text-xs font-semibold text-text outline-none transition hover:border-accent focus-visible:border-accent disabled:cursor-default disabled:opacity-70 ${open ? 'border-accent' : ''} ${buttonClassName}`}
+        className={`inline-flex min-h-7 min-w-0 items-center justify-between gap-1.5 rounded-full border-2 border-edge bg-card px-3 py-1 font-sans text-xs font-semibold text-text shadow-hard outline-none transition hover:border-accent focus-visible:border-accent disabled:cursor-default disabled:opacity-70 ${open ? 'border-accent' : ''} ${buttonClassName}`}
         disabled={disabled}
         onClick={toggleOpen}
         type="button"
@@ -163,7 +163,7 @@ export function SelectMenu({
           <div
             ref={menuRef}
             aria-label={ariaLabel}
-            className="action-menu-scroll fixed z-[70] overflow-y-auto rounded-2xl border-2 border-edge bg-card p-1.5 shadow-hard"
+            className="action-menu-scroll fixed z-[70] overflow-y-auto rounded-2xl border-2 border-edge bg-card p-1.5 font-sans text-xs text-text shadow-hard"
             role="listbox"
             style={
               pos
@@ -178,12 +178,12 @@ export function SelectMenu({
                 <button
                   key={option.value}
                   aria-selected={isSelected}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border-[1.5px] px-2.5 py-1.5 text-left text-xs transition ${isActive ? 'border-edge' : 'border-transparent'} ${
                     isSelected
-                      ? 'bg-accent-soft font-semibold text-text-heading'
+                      ? 'bg-accent-soft font-bold text-text-heading'
                       : isActive
-                        ? 'bg-surface-hover text-text'
-                        : 'text-text hover:bg-surface-hover'
+                        ? 'bg-surface-hover font-medium text-text-heading'
+                        : 'font-medium text-text'
                   }`}
                   onClick={() => {
                     onChange(option.value)

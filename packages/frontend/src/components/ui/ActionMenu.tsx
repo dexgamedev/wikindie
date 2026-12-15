@@ -134,7 +134,7 @@ export function ActionMenu({
         createPortal(
           <div
             ref={menuRef}
-            className={`action-menu-scroll fixed z-50 overflow-y-auto rounded-2xl border-[1.5px] border-edge bg-card p-1.5 shadow-hard ${menuClassName}`}
+            className={`action-menu-scroll fixed z-50 overflow-y-auto rounded-2xl border-2 border-edge bg-card p-1.5 font-sans text-xs text-text shadow-hard ${menuClassName}`}
             style={position ? position : { left: 0, maxHeight: window.innerHeight - 16, top: 0, visibility: 'hidden' }}
           >
             {typeof children === 'function' ? children({ close }) : children}

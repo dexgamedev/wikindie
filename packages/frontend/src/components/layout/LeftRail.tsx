@@ -1,4 +1,4 @@
-import { BellRing, ChevronDown, FilePlus2, FolderTree, Moon, Network, Pin, Search, Sun, X } from 'lucide-react'
+import { Activity, ChevronDown, FilePlus2, FolderTree, Moon, Network, Pin, Search, Sun, X } from 'lucide-react'
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -10,7 +10,6 @@ import { breadcrumbsFromPath, findTreeNode, flattenTree, pageUrl } from '../../l
 import { canWrite, useAuthStore, useFilesStore, usePinnedPagesStore } from '../../lib/store'
 import { PageIcon } from '../ui/PageIcon'
 import { AccountMenu } from './AccountMenu'
-import { NeedsYouList } from './NeedsYouBanner'
 import { NewPageForm } from './SearchOverlay'
 
 /* The rail is a 56px column at 900px and up; below that it floats as a bottom bar. */
@@ -151,7 +150,7 @@ export function RailPopover({ anchor, label, onClose, className = 'w-[300px]', c
     <div
       ref={ref}
       aria-label={label}
-      className={`workspace-scroll fixed z-[60] overflow-y-auto rounded-2xl border-[2.5px] border-edge bg-card p-2 shadow-hard-lg max-[899px]:w-auto ${className}`}
+      className={`workspace-scroll fixed z-[60] overflow-y-auto rounded-2xl border-[2.5px] border-edge bg-card p-2 font-sans text-text shadow-hard-lg max-[899px]:w-auto ${className}`}
       role="dialog"
       style={style}
     >
@@ -341,11 +340,13 @@ function PinnedRailButton({
   )
 }
 
-export function LeftRail({ attentionItems, pagePath, treeOpen, searchOpen, onToggleTree, onOpenSearch, slotRef }: {
+export function LeftRail({ attentionItems, briefingOpen, pagePath, treeOpen, searchOpen, onOpenBriefing, onToggleTree, onOpenSearch, slotRef }: {
   attentionItems: TaskInfo[]
+  briefingOpen: boolean
   pagePath: string
   treeOpen: boolean
   searchOpen: boolean
+  onOpenBriefing: () => void
   onToggleTree: () => void
   onOpenSearch: () => void
   slotRef: (el: HTMLElement | null) => void
@@ -378,11 +379,7 @@ export function LeftRail({ attentionItems, pagePath, treeOpen, searchOpen, onTog
       <RailButton active={onAtlas} icon={<Network size={18} />} label="Atlas" onClick={() => navigate('/')} />
       <RailButton active={treeOpen} icon={<FolderTree size={18} />} label="Pages tree" short="Tree" onClick={onToggleTree} />
       <RailButton active={searchOpen} icon={<Search size={18} />} label="Search" onClick={onOpenSearch} shortcut="Ctrl K" />
-      {attentionItems.length > 0 && (
-        <RailMenu badge={attentionItems.length} icon={<BellRing size={18} className="text-accent" />} label="Needs you" short="Needs" popoverClassName="w-[340px]">
-          {(close) => <NeedsYouList items={attentionItems} onPick={close} />}
-        </RailMenu>
-      )}
+      <RailButton active={briefingOpen} badge={attentionItems.length} icon={<Activity size={18} className={attentionItems.length > 0 ? 'text-accent' : undefined} />} label="Briefing" onClick={onOpenBriefing} />
       {mayWrite && !onBoard && (
         <RailMenu icon={<FilePlus2 size={18} />} label="New page or board" short="New" popoverClassName="w-[300px] p-3">
           {(close) => <NewPageForm parentPath={pagePath || undefined} onDone={close} />}

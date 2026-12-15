@@ -1,13 +1,14 @@
-import { Check, ChevronLeft, ChevronRight, Inbox, Play, Stamp } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Inbox, Stamp } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import type { KanbanBoard, KanbanCard } from '../../../lib/api'
-import { isDoneColumn } from '../../../lib/kanban'
-import { formatShortAge } from '../../layout/NeedsYouBanner'
+import { cardTargets, isDoneColumn } from '../../../lib/kanban'
+import { formatShortAge } from '../../../lib/age'
 import { AgentBadge, cardAgentName } from '../../ui/AgentBadge'
+import { AssigneeStack } from '../../ui/AssigneeBadges'
 import { ctaButton } from '../../ui/Button'
 import { ZoneHeader } from '../../ui/ZoneHeader'
 import { cardKey, plainText, splitBoard, type AgentGroup, type IndexedCard, type VisibleColumns } from './boardModel'
-import { actionButton, shipButton, TaskChips } from './parts'
+import { actionButton, cardOpenProps, CardPeople, only, openableCard, QueueActions, shipButton, TaskChips, type QueueMoves } from './parts'
 import { QueueSheet } from './QueueSheet'
 import { ShippedLedger } from './ShippedLedger'
 
@@ -41,7 +42,7 @@ function useElementSize() {
 }
 
 // Cards hug their content but never exceed these heights, so the "how many fit" math is a safe upper bound and the desk never scrolls.
-const nextCardH = 90
+const nextCardH = 118
 const agentCardH = 128
 const compactAgentCardH = 82
 const cardGap = 10
@@ -55,6 +56,7 @@ export function Roundtable({
   editable,
   stacked,
   filtered,
+  showAssignees,
   onOpenCard,
   onMove,
   onReplyWaiting,
@@ -65,6 +67,7 @@ export function Roundtable({
   editable: boolean
   stacked: boolean
   filtered: boolean
+  showAssignees: boolean
   onOpenCard: (target: { columnIndex: number; cardIndex: number }) => void
   onMove: (fromColumn: number, fromCard: number, toColumn: number) => void
   onReplyWaiting: (target: IndexedCard, body: string) => Promise<void>
@@ -82,11 +85,18 @@ export function Roundtable({
   const short = useMediaQuery('(max-height: 739px)')
   const flank = useMediaQuery(flankQuery)
 
-  const inProgressColumn = board.columns.findIndex((column) => column.status === 'in_progress')
-  const doneColumn = board.columns.findIndex((column) => isDoneColumn(column))
+  const canShip = editable && board.columns.some(isDoneColumn)
   const open = (item: IndexedCard) => onOpenCard({ columnIndex: item.columnIndex, cardIndex: item.cardIndex })
-  const start = (item: IndexedCard) => inProgressColumn >= 0 && onMove(item.columnIndex, item.cardIndex, inProgressColumn)
-  const ship = (item: IndexedCard) => doneColumn >= 0 && onMove(item.columnIndex, item.cardIndex, doneColumn)
+  const ship = (item: IndexedCard) => {
+    const { ship: target } = cardTargets(board.columns, item.columnIndex)
+    if (target !== undefined) onMove(item.columnIndex, item.cardIndex, target)
+  }
+  const movesFor = (item: IndexedCard): QueueMoves => {
+    if (!editable) return {}
+    const { promote, start, defer } = cardTargets(board.columns, item.columnIndex)
+    const moveTo = (target?: number) => (target === undefined ? undefined : () => onMove(item.columnIndex, item.cardIndex, target))
+    return { onPromote: moveTo(promote), onStart: moveTo(start), onDefer: moveTo(defer) }
+  }
 
   // Page questions by card key: a reply removes the card, and the same index then shows the next question.
   let waitingIndex = waiting.findIndex((item) => cardKey(item) === pickedWaitingKey)
@@ -140,6 +150,7 @@ export function Roundtable({
       editable={editable}
       index={waitingIndex}
       item={question}
+      showAssignees={showAssignees}
       onDismiss={() => onDismissWaiting(question)}
       onDraft={(value) => setReplyDrafts((prev) => ({ ...prev, [cardKey(question)]: value }))}
       onOpen={() => open(question)}
@@ -187,11 +198,12 @@ export function Roundtable({
       <div ref={stacked ? undefined : agentRegionRef} className={stacked ? 'min-w-0' : 'min-h-0 min-w-0 flex-1'}>
         {loneAgent ? (
           <div className="grid h-full content-center justify-items-center">
-            <div className="w-full max-w-[440px]">
+            <div className="w-fit min-w-[260px] max-w-[min(400px,100%)]">
               <AgentCard
                 alignRight={false}
                 compact={compactAgents}
-                editable={editable && doneColumn >= 0}
+                editable={canShip}
+                showAssignees={showAssignees}
                 fanOut={fanOutKey === pageAgents[0].key}
                 group={pageAgents[0]}
                 onFanOut={(on) => setFanOutKey(on ? pageAgents[0].key : null)}
@@ -207,7 +219,8 @@ export function Roundtable({
                 key={group.key}
                 alignRight={gridCols ? index % gridCols === gridCols - 1 && gridCols > 1 : false}
                 compact={compactAgents}
-                editable={editable && doneColumn >= 0}
+                editable={canShip}
+                showAssignees={showAssignees}
                 fanOut={fanOutKey === group.key}
                 group={group}
                 onFanOut={(on) => setFanOutKey(on ? group.key : null)}
@@ -244,7 +257,7 @@ export function Roundtable({
           {heroShown.length > 0 ? (
             <ul className="grid min-w-0 content-start gap-2.5">
               {heroShown.map((item) => (
-                <NextCard key={cardKey(item)} canStart={editable && inProgressColumn >= 0} item={item} onOpen={() => open(item)} onStart={() => start(item)} />
+                <NextCard key={cardKey(item)} item={item} moves={movesFor(item)} onOpen={() => open(item)} showAssignees={showAssignees} />
               ))}
             </ul>
           ) : (
@@ -293,9 +306,9 @@ export function Roundtable({
   const sheets = (
     <>
       {sheet?.kind === 'queue' && (
-        <QueueSheet canShip={doneColumn >= 0} canStart={inProgressColumn >= 0} editable={editable} initialTab={sheet.tab} onClose={() => setSheet(null)} onOpen={open} onShip={ship} onStart={start} queued={queued} />
+        <QueueSheet initialTab={sheet.tab} movesFor={movesFor} onClose={() => setSheet(null)} onOpen={open} queued={queued} showAssignees={showAssignees} />
       )}
-      {sheet?.kind === 'shipped' && <ShippedLedger onClose={() => setSheet(null)} onOpen={open} shipped={shipped} todayCount={shippedToday} />}
+      {sheet?.kind === 'shipped' && <ShippedLedger onClose={() => setSheet(null)} onOpen={open} shipped={shipped} showAssignees={showAssignees} todayCount={shippedToday} />}
     </>
   )
 
@@ -362,12 +375,13 @@ export function Roundtable({
 
 /* ---------- Needs you spotlight ---------- */
 
-function DecisionNote({ item, index, count, draft, editable, onDraft, onReply, onDismiss, onOpen, onPage }: {
+function DecisionNote({ item, index, count, draft, editable, showAssignees, onDraft, onReply, onDismiss, onOpen, onPage }: {
   item: IndexedCard
   index: number
   count: number
   draft: string
   editable: boolean
+  showAssignees: boolean
   onDraft: (value: string) => void
   onReply: (body: string) => Promise<void>
   onDismiss: () => void
@@ -375,7 +389,6 @@ function DecisionNote({ item, index, count, draft, editable, onDraft, onReply, o
   onPage: (step: number) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const agent = cardAgentName(item.card, 'waiting')
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const body = draft.trim()
@@ -389,22 +402,22 @@ function DecisionNote({ item, index, count, draft, editable, onDraft, onReply, o
   }
 
   return (
-    <section className="flex min-w-0 shrink-0 flex-col gap-2 rounded-2xl border-[3px] border-note-amber-edge bg-note-amber px-4 py-3 shadow-hard-lg">
+    <section className="flex min-w-0 shrink-0 cursor-pointer flex-col gap-2 rounded-2xl border-[3px] border-note-amber-edge bg-note-amber px-4 py-3 shadow-hard-lg outline-none transition hover:border-text-heading focus-visible:border-text-heading" {...cardOpenProps(item.card.title, onOpen)}>
       <header className="flex min-w-0 items-center gap-2 border-b-[1.5px] border-inline-rule pb-2 text-[11px] font-bold uppercase tracking-wider text-on-amber">
         <span className="flex shrink-0 items-center gap-1.5 font-display font-extrabold tracking-[0.08em]"><span aria-hidden className="size-2 rounded-full bg-accent-warm ring-[1.5px] ring-cta-edge" />Needs you</span>
         <span className="shrink-0 font-mono font-medium normal-case tabular-nums text-text-muted">{index + 1} of {count}</span>
         {count > 1 && (
           <span className="flex shrink-0 gap-0.5">
-            <button aria-label="Previous question" className="grid size-6 place-items-center rounded-full border border-note-amber-edge text-text-muted transition hover:bg-card hover:text-text" onClick={() => onPage(-1)} type="button"><ChevronLeft size={13} /></button>
-            <button aria-label="Next question" className="grid size-6 place-items-center rounded-full border border-note-amber-edge text-text-muted transition hover:bg-card hover:text-text" onClick={() => onPage(1)} type="button"><ChevronRight size={13} /></button>
+            <button aria-label="Previous question" className="grid size-6 place-items-center rounded-full border border-note-amber-edge text-text-muted transition hover:bg-card hover:text-text" onClick={only(() => onPage(-1))} type="button"><ChevronLeft size={13} /></button>
+            <button aria-label="Next question" className="grid size-6 place-items-center rounded-full border border-note-amber-edge text-text-muted transition hover:bg-card hover:text-text" onClick={only(() => onPage(1))} type="button"><ChevronRight size={13} /></button>
           </span>
         )}
-        <button className="min-w-0 flex-1 truncate text-left font-medium normal-case tracking-normal text-text-muted hover:text-text-heading" onClick={onOpen} type="button">
+        <span className="min-w-0 flex-1 truncate font-medium normal-case tracking-normal text-text-muted">
           {item.card.id && <span className="mr-1.5 font-mono font-bold text-on-amber">{item.card.id}</span>}
-          <span className="underline-offset-2 hover:underline">{item.card.title}</span>
-        </button>
+          {item.card.title}
+        </span>
         <span className="flex shrink-0 items-center gap-1.5 normal-case tracking-normal">
-          {agent && <AgentBadge className="max-w-32" compact name={agent} />}
+          <CardPeople card={item.card} className="max-w-44" mode="waiting" showAssignees={showAssignees} />
           <span className="font-mono font-medium text-text-muted">{formatShortAge(item.card.waiting?.at)}</span>
         </span>
       </header>
@@ -412,7 +425,7 @@ function DecisionNote({ item, index, count, draft, editable, onDraft, onReply, o
         {item.card.waiting?.question}
       </p>
       {editable && (
-        <form className="flex min-w-0 items-stretch gap-1.5" onSubmit={submit}>
+        <form className="flex min-w-0 cursor-default items-stretch gap-1.5" onClick={(event) => event.stopPropagation()} onSubmit={submit}>
           <input
             aria-label="Reply"
             className="min-w-0 flex-1 rounded-full border-[1.5px] border-note-amber-edge bg-input px-3.5 py-1 text-sm text-text outline-none placeholder:text-text-muted focus:border-accent"
@@ -431,37 +444,40 @@ function DecisionNote({ item, index, count, draft, editable, onDraft, onReply, o
 
 /* ---------- Cards ---------- */
 
-function CardTitle({ card, onOpen }: { card: KanbanCard; onOpen: () => void }) {
-  const snippet = card.description ? plainText(card.description) : ''
+/** Title plus one line under it: the snippet, or `line` in its place. With a second line the title keeps to one, so the height stays fixed. */
+function CardTitle({ card, line }: { card: KanbanCard; line?: ReactNode }) {
+  const snippet = !line && card.description ? plainText(card.description) : ''
   return (
     <>
-      <button className={`${snippet ? 'line-clamp-1' : 'line-clamp-2'} min-w-0 text-left font-display text-sm font-semibold leading-snug text-text-heading [overflow-wrap:anywhere] hover:underline`} onClick={onOpen} title={card.title} type="button">
-        {card.title}
-      </button>
+      <span className={`${snippet || line ? 'line-clamp-1' : 'line-clamp-2'} min-w-0 shrink-0 font-display text-sm font-bold leading-snug text-text-heading [overflow-wrap:anywhere]`} title={card.title}>{card.title}</span>
       {snippet && <p className="min-w-0 truncate text-xs text-text-muted">{snippet}</p>}
+      {line}
     </>
   )
 }
 
-function NextCard({ item, canStart, onOpen, onStart }: { item: IndexedCard; canStart: boolean; onOpen: () => void; onStart: () => void }) {
+function NextCard({ item, moves, showAssignees, onOpen }: { item: IndexedCard; moves: QueueMoves; showAssignees: boolean; onOpen: () => void }) {
+  // The narrow pane has no room for people beside the buttons, so they take the snippet's line.
+  const hasPeople = Boolean(cardAgentName(item.card, 'active')) || (showAssignees && Boolean(item.card.assignees?.length))
   return (
-    <li className="flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border-2 border-edge bg-card px-3 py-2 shadow-hard" style={{ maxHeight: nextCardH }}>
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <TaskChips card={item.card} />
-        </span>
-        {item.column.status !== 'next' && item.column.status !== 'backlog' && <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">{item.column.title}</span>}
-        {canStart && <button className={`${actionButton} ml-auto shrink-0`} onClick={onStart} title="Start: move to Active now" type="button"><Play size={11} /> Start</button>}
+    <li className={`flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border-2 border-edge bg-card px-3 py-2 shadow-hard ${openableCard}`} style={{ maxHeight: nextCardH }} {...cardOpenProps(item.card.title, onOpen)}>
+      <span className="flex min-w-0 items-center gap-2 empty:hidden">
+        <TaskChips card={item.card} />
+        {item.column.status === 'custom' && <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">{item.column.title}</span>}
       </span>
-      <CardTitle card={item.card} onOpen={onOpen} />
+      <CardTitle card={item.card} line={hasPeople && <CardPeople card={item.card} showAssignees={showAssignees} />} />
+      <span className="mt-0.5 flex empty:hidden">
+        <QueueActions {...moves} />
+      </span>
     </li>
   )
 }
 
-function AgentCard({ group, editable, fanOut, alignRight, compact, onFanOut, onOpen, onShip }: {
+function AgentCard({ group, editable, showAssignees, fanOut, alignRight, compact, onFanOut, onOpen, onShip }: {
   group: AgentGroup
   compact: boolean
   editable: boolean
+  showAssignees: boolean
   fanOut: boolean
   alignRight: boolean
   onFanOut: (open: boolean) => void
@@ -470,6 +486,7 @@ function AgentCard({ group, editable, fanOut, alignRight, compact, onFanOut, onO
 }) {
   const ref = useRef<HTMLElement>(null)
   const [primary, ...rest] = group.items
+  const assignees = showAssignees ? primary.card.assignees ?? [] : []
   // Opens toward the larger free side inside the board, so the list never adds scroll height.
   const [room, setRoom] = useState({ up: false, max: 240 })
 
@@ -502,26 +519,32 @@ function AgentCard({ group, editable, fanOut, alignRight, compact, onFanOut, onO
     <article ref={ref} className={`relative min-w-0 ${fanOut ? 'z-30' : ''}`}>
       {/* Stacked paper behind the card when the agent holds more than one task. */}
       {rest.length > 0 && <span aria-hidden className="absolute inset-0 translate-x-1 translate-y-1 rounded-2xl border-[2.5px] border-note-sage-edge bg-note-sage" />}
-      <div className="relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border-[2.5px] border-note-sage-edge bg-note-sage px-3 py-2.5 shadow-hard" style={{ maxHeight: compact ? compactAgentCardH : agentCardH }}>
+      <div className={`relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border-[2.5px] border-note-sage-edge bg-note-sage px-3 py-2.5 shadow-hard ${openableCard}`} style={{ maxHeight: compact ? compactAgentCardH : agentCardH }} {...cardOpenProps(primary.card.title, () => onOpen(primary))}>
         <header className="flex min-w-0 shrink-0 items-center gap-1.5 border-b-[1.5px] border-inline-rule pb-1.5">
           <AgentBadge className="min-w-0" live={group.name !== 'Unassigned'} name={group.name} />
           {primary.card.startedAt && <span className="shrink-0 font-mono text-[11px] tabular-nums text-text-muted">{formatShortAge(primary.card.startedAt)}</span>}
           {rest.length > 0 && (
-            <button aria-expanded={fanOut} className="shrink-0 rounded-full border-[1.5px] border-note-sage-edge bg-card px-2 py-px font-mono text-[11px] font-bold text-on-sage transition hover:bg-success hover:text-content" onClick={toggle} title={`${group.items.length} active tasks`} type="button">
+            <button aria-expanded={fanOut} className="shrink-0 rounded-full border-[1.5px] border-note-sage-edge bg-card px-2 py-px font-mono text-[11px] font-bold text-on-sage transition hover:bg-success hover:text-content" onClick={only(toggle)} title={`${group.items.length} active tasks`} type="button">
               +{rest.length}
             </button>
           )}
-          {editable && <button className={`${shipButton} ml-auto`} onClick={() => onShip(primary)} type="button"><Check size={12} /> Ship</button>}
+          {editable && <span className="ml-auto shrink-0 pl-2.5"><button className={shipButton} onClick={only(() => onShip(primary))} type="button"><Check size={12} /> Ship</button></span>}
         </header>
         {compact ? (
-          <button className="min-w-0 truncate text-left font-display text-sm font-semibold text-text-heading hover:underline" onClick={() => onOpen(primary)} title={primary.card.title} type="button">
-            {primary.card.id && <span className="mr-1.5 font-mono text-[11px] font-semibold text-text-link">{primary.card.id}</span>}
-            {primary.card.title}
-          </button>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold text-text-heading" title={primary.card.title}>
+              {primary.card.id && <span className="mr-1.5 font-mono text-[11px] font-semibold text-text-link">{primary.card.id}</span>}
+              {primary.card.title}
+            </span>
+            <AssigneeStack assignees={assignees} size="size-5" />
+          </span>
         ) : (
           <>
-            <TaskChips card={primary.card} />
-            <CardTitle card={primary.card} onOpen={() => onOpen(primary)} />
+            <CardTitle card={primary.card} />
+            <span className="mt-0.5 flex min-w-0 items-center gap-2 empty:hidden">
+              <TaskChips card={primary.card} />
+              <AssigneeStack assignees={assignees} size="size-5" />
+            </span>
           </>
         )}
       </div>
@@ -530,12 +553,15 @@ function AgentCard({ group, editable, fanOut, alignRight, compact, onFanOut, onO
           <p className="shrink-0 px-1.5 pb-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-text-muted">{group.name} · {group.items.length} active</p>
           <div className="workspace-scroll flex min-h-0 flex-col gap-1 overflow-y-auto">
             {group.items.map((item) => (
-              <div key={cardKey(item)} className="flex min-w-0 items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-surface-hover">
-                <button className="min-w-0 flex-1 truncate text-left text-sm text-text hover:underline" onClick={() => { onFanOut(false); onOpen(item) }} type="button">
-                  {item.card.id && <span className="mr-1.5 font-mono text-[11px] font-semibold text-text-link">{item.card.id}</span>}
-                  {item.card.title}
-                </button>
-                {editable && <button className={shipButton} onClick={() => onShip(item)} type="button"><Check size={12} /> Ship</button>}
+              <div key={cardKey(item)} className={`flex min-w-0 items-center gap-2 rounded-xl border-[1.5px] border-transparent px-2 py-1.5 hover:bg-surface-hover ${openableCard}`} {...cardOpenProps(item.card.title, () => { onFanOut(false); onOpen(item) })}>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate font-display text-sm font-bold text-text-heading">
+                    {item.card.id && <span className="mr-1.5 font-mono text-[11px] font-semibold text-text-link">{item.card.id}</span>}
+                    {item.card.title}
+                  </span>
+                  <CardPeople card={item.card} showAssignees={showAssignees} />
+                </span>
+                {editable && <button className={shipButton} onClick={only(() => onShip(item))} type="button"><Check size={12} /> Ship</button>}
               </div>
             ))}
           </div>

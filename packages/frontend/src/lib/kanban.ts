@@ -57,6 +57,19 @@ export function isDoneColumn(column: Pick<KanbanColumn, 'status'>) {
   return column.status === 'done'
 }
 
+/** Columns a card may move to from its lifecycle buttons. Shipping is only offered once work has started. */
+export function cardTargets(columns: Array<Pick<KanbanColumn, 'status'>>, columnIndex: number): { promote?: number; start?: number; defer?: number; ship?: number } {
+  const first = (status: KanbanColumnStatus) => {
+    const index = columns.findIndex((column) => column.status === status)
+    return index < 0 ? undefined : index
+  }
+  const status = columns[columnIndex]?.status
+  if (!status || status === 'done') return {}
+  if (status === 'in_progress') return { ship: first('done') }
+  if (status === 'backlog') return { promote: first('next') ?? first('custom'), start: first('in_progress') }
+  return { start: first('in_progress'), defer: first('backlog') }
+}
+
 export function setActiveDragSource(columnIndex: number | null) {
   activeDragSourceColumn = columnIndex
 }

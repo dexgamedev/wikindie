@@ -31,7 +31,7 @@ function toneForAgent(name: string) {
 export function cardAgentName(card: Pick<KanbanCard, 'agent' | 'startedBy' | 'completedBy' | 'waiting'>, mode: 'active' | 'waiting' | 'shipped' | 'any' = 'any') {
   if (mode === 'waiting') return card.waiting?.by || card.agent || card.startedBy || undefined
   if (mode === 'active') return card.agent || card.startedBy || undefined
-  if (mode === 'shipped') return card.completedBy || card.agent || undefined
+  if (mode === 'shipped') return card.completedBy || card.agent || card.startedBy || undefined
   return card.agent || card.startedBy || card.waiting?.by || card.completedBy || undefined
 }
 

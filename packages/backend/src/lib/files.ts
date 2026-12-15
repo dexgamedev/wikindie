@@ -586,10 +586,15 @@ export async function readTaskOverview(pagePath: string): Promise<TaskOverview> 
   return { scope: 'page', ...(await readChildBoardsWithTasks(page.path)) }
 }
 
-export async function readAttentionTasks(): Promise<TaskInfo[]> {
+export async function readAllTasks(): Promise<TaskOverview> {
   const boards: BoardSummary[] = []
   const tasks: TaskInfo[] = []
   await collectBoardsRecursive('', boards, tasks, 0, 10)
+  return { scope: 'page', boards: boards.sort((a, b) => a.title.localeCompare(b.title)), tasks }
+}
+
+export async function readAttentionTasks(): Promise<TaskInfo[]> {
+  const { tasks } = await readAllTasks()
   return tasks
     .filter((task) => !task.archived && Boolean(task.waiting))
     .sort((a, b) => Date.parse(b.waiting!.at) - Date.parse(a.waiting!.at))

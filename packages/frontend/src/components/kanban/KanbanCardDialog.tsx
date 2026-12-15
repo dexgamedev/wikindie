@@ -7,7 +7,7 @@ import { isDoneColumn } from '../../lib/kanban'
 import { priorityColor } from '../../lib/priority'
 import { useGuestMode } from '../../lib/store'
 import { MarkdownPreview } from '../editor/MarkdownPreview'
-import { formatShortAge } from '../layout/NeedsYouBanner'
+import { formatShortAge } from '../../lib/age'
 import { AgentBadge } from '../ui/AgentBadge'
 import { Button } from '../ui/Button'
 import { UserIconBadge } from '../ui/AssigneeBadges'
@@ -37,7 +37,7 @@ function reservedLabelError(label: string) {
   return `"${label}" is reserved for priority. Use the priority pill instead.`
 }
 
-const pill = 'inline-flex min-h-7 items-center gap-1.5 rounded-full border-[1.5px] border-edge bg-card px-2.5 text-xs font-semibold text-text transition'
+const pill = 'inline-flex min-h-7 items-center gap-1.5 rounded-full border-2 border-edge bg-card px-2.5 text-xs font-semibold text-text transition'
 
 function HiddenAuthorBadge() {
   return (
@@ -140,7 +140,9 @@ export function KanbanCardDialog({
   useEffect(() => {
     if (!open) return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      event.preventDefault() // tells a sheet underneath to stay open
+      onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -240,7 +242,7 @@ export function KanbanCardDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-start overflow-y-auto bg-overlay p-3 backdrop-blur-[2px] sm:p-6"
+      className="fixed inset-0 z-50 grid place-items-start overflow-y-auto bg-overlay p-3 font-sans text-text backdrop-blur-[2px] sm:p-6"
       onPointerDown={(event) => {
         backdropPointerDown.current = event.target === event.currentTarget
       }}

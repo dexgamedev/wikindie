@@ -1,9 +1,8 @@
 import { ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { formatShortAge } from '../../layout/NeedsYouBanner'
-import { AgentBadge, cardAgentName } from '../../ui/AgentBadge'
+import { formatShortAge } from '../../../lib/age'
 import { cardKey, cardShippedSnippet, cardTimestamp, compareVersionLabelsDesc, dateBucketForIso, releaseLabelForCard, type DateBucket, type IndexedCard } from './boardModel'
-import { pillToggle, Sheet } from './parts'
+import { cardOpenProps, CardPeople, openableCard, pillToggle, Sheet, sheetLayout } from './parts'
 
 type Group = { key: string; label: string; items: IndexedCard[]; defaultOpen: boolean }
 
@@ -29,8 +28,9 @@ function groupShipped(items: IndexedCard[], by: 'release' | 'date'): Group[] {
   return groups
 }
 
-export function ShippedLedger({ shipped, todayCount, onOpen, onClose }: {
+export function ShippedLedger({ shipped, todayCount, showAssignees, onOpen, onClose }: {
   shipped: IndexedCard[]
+  showAssignees: boolean
   todayCount: number
   onOpen: (item: IndexedCard) => void
   onClose: () => void
@@ -48,11 +48,13 @@ export function ShippedLedger({ shipped, todayCount, onOpen, onClose }: {
   }, [groupBy, query, shipped])
 
   const isOpen = (group: Group) => (query.trim() ? true : expanded[group.key] ?? group.defaultOpen)
+  const layout = sheetLayout(groups.reduce((sum, group) => sum + (isOpen(group) ? group.items.length : 0), 0))
 
   return (
     <Sheet
       onClose={onClose}
       tone="bg-note-stone"
+      width={layout.width}
       count={shipped.length}
       title={
         <>
@@ -89,22 +91,19 @@ export function ShippedLedger({ shipped, todayCount, onOpen, onClose }: {
               {!open && <span className="min-w-0 flex-1 truncate text-text-muted">{group.items.slice(0, 3).map((item) => item.card.title).join(' · ')}</span>}
             </button>
             {open && (
-              <ul className="grid grid-cols-1 gap-x-6 px-4 pb-1 md:grid-cols-2">
+              <ul className={`grid items-start gap-2.5 px-4 pb-4 pt-1 ${layout.grid}`}>
                 {group.items.map((item) => {
                   const snippet = cardShippedSnippet(item.card)
                   const stamp = cardTimestamp(item.card)
-                  const agent = cardAgentName(item.card, 'shipped')
                   return (
-                    <li key={cardKey(item)} className="min-w-0 border-b border-border/70 last:border-b-0">
-                      <button className="group block w-full min-w-0 py-2 text-left" onClick={() => onOpen(item)} type="button">
-                        <span className="flex min-w-0 items-center gap-2">
-                          {item.card.id && <span className="shrink-0 font-mono text-[11px] font-semibold text-text-link">{item.card.id}</span>}
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-text group-hover:text-text-heading group-hover:underline">{item.card.title}</span>
-                          {agent && <AgentBadge compact name={agent} />}
-                          {stamp && <span className="shrink-0 font-mono text-[11px] tabular-nums text-text-muted">{formatShortAge(stamp)}</span>}
-                        </span>
-                        {snippet && <span className="mt-0.5 block truncate text-xs text-text-muted">{snippet}</span>}
-                      </button>
+                    <li key={cardKey(item)} className={`flex min-w-0 flex-col gap-2 rounded-2xl border-2 border-edge bg-card p-3 shadow-hard-sm ${openableCard}`} {...cardOpenProps(item.card.title, () => onOpen(item))}>
+                      <span className="line-clamp-2 min-w-0 font-display text-sm font-bold leading-snug text-text-heading [overflow-wrap:anywhere]">{item.card.title}</span>
+                      {snippet && <span className="-mt-1 line-clamp-2 min-w-0 text-xs text-text-muted [overflow-wrap:anywhere]">{snippet}</span>}
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 font-mono text-[11px] empty:hidden">
+                        {item.card.id && <span className="shrink-0 font-semibold text-text-link">{item.card.id}</span>}
+                        <CardPeople card={item.card} mode="shipped" showAssignees={showAssignees} />
+                        {stamp && <span className="shrink-0 tabular-nums text-text-muted">{formatShortAge(stamp)}</span>}
+                      </span>
                     </li>
                   )
                 })}

@@ -1,24 +1,21 @@
-import { Check, ChevronLeft, ChevronRight, Play, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cardKey, plainText, type IndexedCard } from './boardModel'
-import { actionButton, pillToggle, Sheet, shipButton, TaskChips } from './parts'
+import { cardOpenProps, CardPeople, openableCard, pillToggle, QueueActions, Sheet, sheetLayout, TaskChips, type QueueMoves } from './parts'
 
 const pageSize = 12
 
 // Queue contact sheet: every queued task as a paged grid of index cards, so the sheet never grows a scrollbar on desktop.
 // initialTab picks the starting tab by column status (e.g. 'next', 'backlog') or column title; unknown values open on All.
-export function QueueSheet({ queued, editable, canStart, canShip, initialTab, onOpen, onStart, onShip, onClose }: {
+export function QueueSheet({ queued, initialTab, showAssignees, movesFor, onOpen, onClose }: {
   queued: IndexedCard[]
   initialTab?: string
-  editable: boolean
-  canStart: boolean
-  canShip: boolean
+  showAssignees: boolean
+  movesFor: (item: IndexedCard) => QueueMoves
   onOpen: (item: IndexedCard) => void
-  onStart: (item: IndexedCard) => void
-  onShip: (item: IndexedCard) => void
   onClose: () => void
 }) {
-  const [tab, setTab] = useState<number | 'all'>(() => {
+  const [pickedTab, setTab] = useState<number | 'all'>(() => {
     const wanted = initialTab?.toLowerCase()
     return queued.find((item) => wanted && (item.column.status === wanted || item.column.title.toLowerCase() === wanted))?.columnIndex ?? 'all'
   })
@@ -34,6 +31,8 @@ export function QueueSheet({ queued, editable, canStart, canShip, initialTab, on
     }
     return [...seen.values()]
   }, [queued])
+  // Moving the last card out of a queue removes its tab.
+  const tab = tabs.some((entry) => entry.columnIndex === pickedTab) ? pickedTab : 'all'
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -44,12 +43,14 @@ export function QueueSheet({ queued, editable, canStart, canShip, initialTab, on
   const pages = Math.max(1, Math.ceil(shown.length / pageSize))
   const current = Math.min(page, pages - 1)
   const slice = shown.slice(current * pageSize, current * pageSize + pageSize)
+  const layout = sheetLayout(shown.length)
 
   return (
     <Sheet
       onClose={onClose}
       count={queued.length}
       title="Queued"
+      width={layout.width}
       toolbar={
         <>
           <div aria-label="Queue" className="inline-flex flex-wrap gap-0.5 rounded-full border-[1.5px] border-edge bg-card p-0.5" role="group">
@@ -76,24 +77,18 @@ export function QueueSheet({ queued, editable, canStart, canShip, initialTab, on
       {slice.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-text-muted">No queued tasks match.</p>
       ) : (
-        <ul className="grid gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className={`grid items-start gap-2.5 p-4 ${layout.grid}`}>
           {slice.map((item) => {
             const snippet = item.card.description ? plainText(item.card.description) : ''
             return (
-              <li key={cardKey(item)} className="flex h-[6.5rem] min-w-0 flex-col gap-1 rounded-2xl border-2 border-edge bg-card px-3 py-2 shadow-hard-sm">
-                <span className="flex min-w-0 items-center gap-2">
+              <li key={cardKey(item)} className={`flex min-w-0 flex-col gap-2 rounded-2xl border-2 border-edge bg-card p-3 shadow-hard-sm ${openableCard}`} {...cardOpenProps(item.card.title, () => onOpen(item))}>
+                <span className="line-clamp-2 min-w-0 font-display text-sm font-bold leading-snug text-text-heading [overflow-wrap:anywhere]">{item.card.title}</span>
+                {snippet && <span className="-mt-1 line-clamp-2 min-w-0 text-xs text-text-muted [overflow-wrap:anywhere]">{snippet}</span>}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 empty:hidden">
                   <TaskChips card={item.card} />
-                  <span className="ml-auto truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">{item.column.title}</span>
-                </span>
-                <button className="line-clamp-2 min-w-0 text-left font-display text-sm font-semibold leading-snug text-text-heading [overflow-wrap:anywhere] hover:underline" onClick={() => onOpen(item)} type="button">
-                  {item.card.title}
-                </button>
-                <span className="mt-auto flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-text-muted">{snippet}</span>
-                  {editable && canStart && item.column.status !== 'in_progress' && (
-                    <button className={actionButton} onClick={() => onStart(item)} type="button"><Play size={11} /> Start</button>
-                  )}
-                  {editable && canShip && <button className={shipButton} onClick={() => onShip(item)} type="button"><Check size={12} /> Ship</button>}
+                  {tab === 'all' && tabs.length > 1 && <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">{item.column.title}</span>}
+                  <CardPeople card={item.card} showAssignees={showAssignees} />
+                  <QueueActions {...movesFor(item)} />
                 </span>
               </li>
             )

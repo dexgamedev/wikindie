@@ -1,9 +1,8 @@
-import { BookOpen, CheckCircle2, ChevronDown, ChevronRight, FileText, ListChecks, MoreHorizontal, Network, Pencil, Plus, Save, Settings, Trash2 } from 'lucide-react'
+import { BookOpen, CheckCircle2, ChevronDown, ChevronRight, FileText, MoreHorizontal, Network, Pencil, Plus, Save, Settings, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type PageBundle, type PageSection } from '../../lib/api'
 import { useZoomOutToMap } from '../../hooks/useZoomOutToMap'
-import { useMobileTaskPanel } from '../layout/AppLayout'
 import { deskQuery, RailButton, RailMenu, RailMenuItem, railMenuDivider, RailSlot } from '../layout/LeftRail'
 import { useMediaQuery } from '../kanban/roundtable/Roundtable'
 import { findTreeNode, pageNameFromPath, pageUrl } from '../../lib/paths'
@@ -63,7 +62,6 @@ export function Editor({
   const role = useAuthStore((state) => state.role)
   const mayWrite = canWrite(role)
   const mayDelete = canDelete(role)
-  const { openTasks } = useMobileTaskPanel()
   const navigate = useNavigate()
   const desk = useMediaQuery(deskQuery)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -329,7 +327,6 @@ export function Editor({
                 )}
                 {railMenuDivider}
               </div>
-              <RailMenuItem icon={<ListChecks size={15} />} onSelect={() => { openTasks(); close() }}>Task overview</RailMenuItem>
               {mayWrite && (
                 <RailMenuItem icon={<Settings size={15} />} onSelect={() => { setMetaEditing((open) => !open); close() }}>
                   {metaEditing ? 'Close page meta' : 'Page meta'}

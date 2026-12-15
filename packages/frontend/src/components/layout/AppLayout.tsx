@@ -4,26 +4,22 @@ import { api, type TaskInfo } from '../../lib/api'
 import { pagePathFromLocation } from '../../lib/paths'
 import { useFilesStore } from '../../lib/store'
 import { connectWebSocket } from '../../lib/websocket'
+import { BriefingOverlay } from './BriefingOverlay'
 import { ContextPill, LeftRail, RailSlotContext } from './LeftRail'
 import { SearchOverlay, SearchResultsGrid } from './SearchOverlay'
 import { Sidebar } from './Sidebar'
-import { TaskPanel } from './TaskPanel'
 
-const LayoutContext = createContext<{ openTasks: () => void; attentionItems: TaskInfo[] }>({ openTasks: () => {}, attentionItems: [] })
-
-export function useMobileTaskPanel() {
-  return useContext(LayoutContext)
-}
+const AttentionContext = createContext<TaskInfo[]>([])
 
 export function useAttentionItems() {
-  return useContext(LayoutContext).attentionItems
+  return useContext(AttentionContext)
 }
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const setTree = useFilesStore((state) => state.setTree)
   const location = useLocation()
   const [treeOpen, setTreeOpen] = useState(false)
-  const [tasksOpen, setTasksOpen] = useState(false)
+  const [briefingOpen, setBriefingOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [attentionItems, setAttentionItems] = useState<TaskInfo[]>([])
@@ -61,7 +57,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setTreeOpen(false)
-    setTasksOpen(false)
+    setBriefingOpen(false)
     setSearchOpen(false)
     setQuery('')
   }, [location.pathname])
@@ -93,10 +89,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   // Children stay mounted while searching so unsaved editor drafts and board state survive.
   return (
     <div className="board-grid-bg grid h-dvh grid-cols-1 overflow-hidden text-text min-[900px]:grid-cols-[56px_minmax(0,1fr)]">
-      <LayoutContext.Provider value={{ openTasks: () => setTasksOpen(true), attentionItems }}>
+      <AttentionContext.Provider value={attentionItems}>
         <RailSlotContext.Provider value={railSlot}>
           <LeftRail
             attentionItems={attentionItems}
+            briefingOpen={briefingOpen}
+            onOpenBriefing={() => setBriefingOpen(true)}
             onOpenSearch={() => (searchOpen ? closeSearch() : openSearch())}
             onToggleTree={() => setTreeOpen((open) => !open)}
             pagePath={pagePath}
@@ -111,9 +109,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             {!searchOpen && <ContextPill onOpenTree={() => setTreeOpen(true)} pagePath={pagePath} />}
             {searchOpen && <SearchOverlay onClose={closeSearch} query={query} setQuery={setQuery} />}
           </main>
-          {tasksOpen && <TaskPanel onClose={() => setTasksOpen(false)} pagePath={pagePath} />}
+          {briefingOpen && <BriefingOverlay onClose={() => setBriefingOpen(false)} pagePath={pagePath} />}
         </RailSlotContext.Provider>
-      </LayoutContext.Provider>
+      </AttentionContext.Provider>
     </div>
   )
 }

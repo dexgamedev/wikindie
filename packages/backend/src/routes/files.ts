@@ -6,9 +6,11 @@ import {
   deletePage,
   deleteSection,
   movePage,
+  readAllTasks,
   readAttentionTasks,
   readPage,
   readTaskOverview,
+  type TaskInfo,
   updatePageMeta,
   upsertSection,
   writePage,
@@ -153,24 +155,26 @@ filesRouter.get('/users', requirePermission('read'), async (req, res) => {
   res.json({ users: users.map((user) => ({ username: user.username })) })
 })
 
-filesRouter.get('/attention', requirePermission('read'), async (req, res) => {
-  const items = await readAttentionTasks()
-  if (!isGuestRequest(req)) {
-    res.json({ items })
-    return
-  }
+function tasksForRequest(tasks: TaskInfo[], req: Request): TaskInfo[] {
+  if (!isGuestRequest(req)) return tasks
+  return tasks.map((task) => ({
+    ...task,
+    assignees: [],
+    agent: undefined,
+    startedBy: undefined,
+    completedBy: undefined,
+    waiting: task.waiting ? { question: task.waiting.question, at: task.waiting.at } : undefined,
+    comments: task.comments?.map((comment) => ({ ...comment, author: undefined, editedBy: undefined })),
+  }))
+}
 
-  res.json({
-    items: items.map((task) => ({
-      ...task,
-      assignees: [],
-      agent: undefined,
-      startedBy: undefined,
-      completedBy: undefined,
-      waiting: task.waiting ? { question: task.waiting.question, at: task.waiting.at } : undefined,
-      comments: task.comments?.map((comment) => ({ ...comment, author: undefined, editedBy: undefined })),
-    })),
-  })
+filesRouter.get('/attention', requirePermission('read'), async (req, res) => {
+  res.json({ items: tasksForRequest(await readAttentionTasks(), req) })
+})
+
+filesRouter.get('/tasks', requirePermission('read'), async (req, res) => {
+  const overview = await readAllTasks()
+  res.json({ ...overview, tasks: tasksForRequest(overview.tasks, req) })
 })
 
 filesRouter.get('/kanban/*path', requirePermission('read'), async (req, res) => {
@@ -235,23 +239,7 @@ filesRouter.delete('/kanban-comments/*path', requirePermission('write'), async (
 
 filesRouter.get('/page/*path/tasks', requirePermission('read'), async (req, res) => {
   const overview = await readTaskOverview(joinedPath(req.params.path))
-  if (!isGuestRequest(req)) {
-    res.json(overview)
-    return
-  }
-
-  res.json({
-    ...overview,
-    tasks: overview.tasks.map((task) => ({
-      ...task,
-      assignees: [],
-      agent: undefined,
-      startedBy: undefined,
-      completedBy: undefined,
-      waiting: task.waiting ? { question: task.waiting.question, at: task.waiting.at } : undefined,
-      comments: task.comments?.map((comment) => ({ ...comment, author: undefined, editedBy: undefined })),
-    })),
-  })
+  res.json({ ...overview, tasks: tasksForRequest(overview.tasks, req) })
 })
 
 filesRouter.get('/page/*path', requirePermission('read'), async (req, res) => {

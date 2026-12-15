@@ -137,7 +137,7 @@ export function KanbanColumn({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl border-[2.5px] border-pane-next-edge bg-pane-next p-3 shadow-hard transition ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'ring-2 ring-accent/60' : ''}`}
+      className={`relative overflow-hidden rounded-3xl border-[2.5px] font-sans text-text border-pane-next-edge bg-pane-next p-3 shadow-hard transition ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'ring-2 ring-accent/60' : ''}`}
       draggable={editable}
       ref={columnRef}
       onDragEnd={endColumnDrag}
@@ -189,7 +189,7 @@ export function KanbanColumn({
           >
             <input
               autoFocus
-              className="w-full rounded-full border-[1.5px] border-accent bg-input px-3 py-1 text-sm text-text outline-none"
+              className="w-full rounded-full border-2 border-accent bg-input px-3 py-1 font-display text-sm font-bold text-text outline-none"
               value={renameValue}
               onChange={(event) => setRenameValue(event.target.value)}
             />
@@ -225,10 +225,10 @@ export function KanbanColumn({
           )}
       </div>
       {editable && metaEditing && (
-        <article className="mb-4 rounded-2xl border-[1.5px] border-edge bg-card p-3">
+        <article className="mb-4 rounded-2xl border-2 border-edge bg-card p-3">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h4 className="text-sm font-semibold text-text">Column meta</h4>
+              <h4 className="font-display text-sm font-bold text-text-heading">Column meta</h4>
               <p className="text-xs text-text-muted">Title, workflow status, and icon.</p>
             </div>
           </div>
@@ -238,7 +238,7 @@ export function KanbanColumn({
               <label htmlFor="column-meta-title" className="block text-xs font-semibold uppercase tracking-wide text-text-muted">Title</label>
               <input
                 id="column-meta-title"
-                className="w-full rounded border border-border bg-input px-2.5 py-1.5 text-sm font-semibold text-text outline-none transition focus:border-accent"
+                className="w-full rounded-xl border-2 border-edge bg-input px-2.5 py-1.5 text-sm font-semibold text-text outline-none transition focus:border-accent"
                 value={metaTitle}
                 onChange={(event) => setMetaTitle(event.target.value)}
                 placeholder="Column title"
@@ -328,7 +328,7 @@ export function KanbanColumn({
             >
               <input
                 autoFocus
-                className="w-full rounded-xl border border-border bg-input px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
+                className="w-full rounded-xl border-2 border-edge bg-input px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
                 value={newCardTitle}
                 onChange={(event) => setNewCardTitle(event.target.value)}
                 placeholder="Task title"
@@ -340,7 +340,7 @@ export function KanbanColumn({
             </form>
           ) : (
             <button
-              className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-text-muted transition hover:bg-accent/8 hover:text-text"
+              className="flex w-full items-center gap-2 px-4 py-2.5 text-left font-mono text-xs font-semibold text-text-muted transition hover:bg-accent-soft hover:text-text"
               onClick={() => setAddingCard(true)}
               type="button"
             >
