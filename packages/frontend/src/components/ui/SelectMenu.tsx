@@ -163,7 +163,7 @@ export function SelectMenu({
           <div
             ref={menuRef}
             aria-label={ariaLabel}
-            className="action-menu-scroll fixed z-[70] overflow-y-auto rounded-2xl border-[1.5px] border-edge bg-card p-1.5 shadow-hard"
+            className="action-menu-scroll fixed z-[70] overflow-y-auto rounded-2xl border-2 border-edge bg-card p-1.5 shadow-hard"
             role="listbox"
             style={
               pos

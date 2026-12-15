@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, type TaskInfo } from '../../lib/api'
 import { pagePathFromLocation } from '../../lib/paths'
 import { useFilesStore } from '../../lib/store'
 import { connectWebSocket } from '../../lib/websocket'
-import { FloatingDock, SearchResultsGrid } from './FloatingDock'
+import { ContextPill, LeftRail, RailSlotContext } from './LeftRail'
+import { SearchOverlay, SearchResultsGrid } from './SearchOverlay'
 import { Sidebar } from './Sidebar'
 import { TaskPanel } from './TaskPanel'
 
@@ -23,8 +24,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation()
   const [treeOpen, setTreeOpen] = useState(false)
   const [tasksOpen, setTasksOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [attentionItems, setAttentionItems] = useState<TaskInfo[]>([])
+  // State, not a ref: pages portal into the slot on their first render, so the host must trigger a re-render once mounted.
+  const [railSlot, setRailSlot] = useState<HTMLElement | null>(null)
+  const returnFocus = useRef<Element | null>(null)
   const pagePath = useMemo(() => pagePathFromLocation(location.pathname), [location.pathname])
 
   const refreshAttention = useCallback(() => {
@@ -57,27 +62,57 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setTreeOpen(false)
     setTasksOpen(false)
+    setSearchOpen(false)
     setQuery('')
   }, [location.pathname])
 
+  const openSearch = useCallback(() => {
+    if (!searchOpen) returnFocus.current = document.activeElement
+    setSearchOpen(true)
+  }, [searchOpen])
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false)
+    setQuery('')
+    if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus()
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        openSearch()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openSearch])
+
+  const searching = searchOpen && Boolean(query)
+
   // Children stay mounted while searching so unsaved editor drafts and board state survive.
   return (
-    <div className="board-grid-bg flex h-dvh min-h-0 flex-col overflow-hidden text-text">
-      <FloatingDock
-        attentionItems={attentionItems}
-        onToggleTree={() => setTreeOpen((open) => !open)}
-        pagePath={pagePath}
-        query={query}
-        setQuery={setQuery}
-        treeOpen={treeOpen}
-      />
+    <div className="board-grid-bg grid h-dvh grid-cols-1 overflow-hidden text-text min-[900px]:grid-cols-[56px_minmax(0,1fr)]">
       <LayoutContext.Provider value={{ openTasks: () => setTasksOpen(true), attentionItems }}>
-        <Sidebar open={treeOpen} onClose={() => setTreeOpen(false)} />
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          <div className={query ? 'hidden' : 'h-full'}>{children}</div>
-          {query && <SearchResultsGrid query={query} onClear={() => setQuery('')} />}
-        </main>
-        {tasksOpen && <TaskPanel onClose={() => setTasksOpen(false)} pagePath={pagePath} />}
+        <RailSlotContext.Provider value={railSlot}>
+          <LeftRail
+            attentionItems={attentionItems}
+            onOpenSearch={() => (searchOpen ? closeSearch() : openSearch())}
+            onToggleTree={() => setTreeOpen((open) => !open)}
+            pagePath={pagePath}
+            searchOpen={searchOpen}
+            slotRef={setRailSlot}
+            treeOpen={treeOpen}
+          />
+          <Sidebar open={treeOpen} onClose={() => setTreeOpen(false)} />
+          <main className="relative isolate min-h-0 min-w-0 overflow-hidden max-[899px]:pb-[calc(76px+max(10px,env(safe-area-inset-bottom)))]">
+            <div className={searching ? 'hidden' : 'h-full'}>{children}</div>
+            {searching && <SearchResultsGrid query={query} onClear={closeSearch} />}
+            {!searchOpen && <ContextPill onOpenTree={() => setTreeOpen(true)} pagePath={pagePath} />}
+            {searchOpen && <SearchOverlay onClose={closeSearch} query={query} setQuery={setQuery} />}
+          </main>
+          {tasksOpen && <TaskPanel onClose={() => setTasksOpen(false)} pagePath={pagePath} />}
+        </RailSlotContext.Provider>
       </LayoutContext.Provider>
     </div>
   )

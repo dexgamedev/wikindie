@@ -53,7 +53,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       {open && <button className="fixed inset-0 z-40 bg-overlay" onClick={onClose} aria-label="Close tree" type="button" />}
       <aside
         aria-hidden={!open}
-        className={`fixed left-0 top-0 z-50 flex h-dvh w-[min(300px,calc(100vw-1.5rem))] flex-col rounded-r-3xl border-r-[1.5px] border-edge bg-card shadow-hard-lg transition-transform duration-200 ${open ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+        className={`fixed left-0 top-0 z-50 flex h-dvh min-[900px]:left-14 w-[min(300px,calc(100vw-1.5rem))] flex-col rounded-r-3xl border-r-[1.5px] border-edge bg-card shadow-hard-lg transition-transform duration-200 ${open ? 'translate-x-0' : 'invisible -translate-x-full'}`}
       >
         <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
           <span className="flex items-center gap-2 font-display text-sm font-bold text-text-heading">

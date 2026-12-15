@@ -26,7 +26,7 @@ export function FilterPill({ open, count, onToggle }: { open: boolean; count: nu
       <Filter size={13} />
       Filter
       {count > 0 && (
-        <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 font-mono text-[10px] leading-4 text-accent-foreground">{count}</span>
+        <span className="grid min-w-4 place-items-center rounded-full bg-accent-warm px-1 font-mono text-[10px] font-bold leading-4 text-accent-foreground">{count}</span>
       )}
     </button>
   )

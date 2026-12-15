@@ -84,7 +84,7 @@ export function KanbanCard({
   return (
     <>
       <article
-        className={`relative cursor-pointer rounded-2xl border-[1.5px] px-3.5 py-2.5 shadow-hard-sm transition hover:-translate-y-0.5 hover:shadow-hard ${card.waiting ? 'border-note-amber-edge bg-note-amber' : columnStatus === 'in_progress' ? 'border-note-sage-edge bg-note-sage' : 'border-edge bg-note-cream'}`}
+        className={`relative cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 shadow-hard-sm transition hover:-translate-y-0.5 hover:shadow-hard ${card.waiting ? 'border-note-amber-edge bg-note-amber' : columnStatus === 'in_progress' ? 'border-note-sage-edge bg-note-sage' : 'border-edge bg-card'}`}
         draggable={editable}
         onClick={openDialog}
         onDragEnd={(event) => {
@@ -108,7 +108,7 @@ export function KanbanCard({
             <div className="block min-w-0 text-left text-sm text-text">
               {(card.id || card.archived || labels.length > 0) && (
                 <span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-text-muted">
-                  {card.id && <span className="font-medium text-accent">{card.id}</span>}
+                  {card.id && <span className="font-semibold text-text-link">{card.id}</span>}
                   {card.archived && <span>archived</span>}
                   {labels.slice(0, 3).map((label) => <span key={label}>#{label}</span>)}
                   {labels.length > 3 && <span>+{labels.length - 3}</span>}

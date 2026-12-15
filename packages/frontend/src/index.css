@@ -5,141 +5,178 @@
 
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-display: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Inter Tight", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Dark theme: warm obsidian & editorial ink (no blue-slate/indigo SaaS tint) */
-  --color-body: #10100f;
-  --color-sidebar: #141413;
-  --color-panel: #141413;
-  --color-content: #111110;
-  --color-surface: #1a1a18;
-  --color-surface-hover: #242421;
-  --color-border: #2c2b27;
-  --color-accent: #d4913b;
-  --color-accent-warm: #d4913b;
-  --color-accent-soft: rgba(212, 145, 59, 0.11);
-  --color-input: #141412;
-  --color-card: #22211e;
-  --color-control: #1c1c19;
-  --color-control-hover: #252521;
-  --color-control-border: #2f2f2a;
-  --color-text: #e6e4de;
-  --color-text-muted: #8a877f;
-  --color-text-heading: #f5f4f0;
-  --color-text-link: #dfb067;
-  --color-text-code: #d8be92;
-  --color-scrollbar-thumb: #2b2b27;
+  /* Dark theme: Pitch Ink. Neutral charcoal canvas, die-cut rims, solid drop shadows. */
+  --color-body: #09090b;
+  --color-sidebar: #111114;
+  --color-panel: #111114;
+  --color-content: #111114;
+  --color-surface: #18181b;
+  --color-surface-hover: #232328;
+  --color-border: #323238;
+  --color-accent: #f7b747;
+  --color-accent-warm: #f7b747;
+  --color-accent-soft: rgba(247, 183, 71, 0.14);
+  --color-input: #141417;
+  --color-card: #252529;
+  --color-control: #222227;
+  --color-control-hover: #2c2c32;
+  --color-control-border: #44444b;
+  --color-text: #ecebe7;
+  --color-text-muted: #9e9d96;
+  --color-text-heading: #ffffff;
+  --color-text-link: #f7c46a;
+  --color-text-code: #f0cf94;
+  --color-scrollbar-thumb: #34343b;
   --color-scrollbar-track: transparent;
-  --color-success: #5ba87d;
-  --color-warning: #d4913b;
-  --color-danger: #d45d55;
-  --color-info: #6d99c7;
-  --color-overlay: rgba(8, 8, 7, 0.68);
-  --color-shadow: rgba(0, 0, 0, 0.10);
-  --color-shadow-heavy: rgba(0, 0, 0, 0.36);
+  --color-success: #5ce09a;
+  --color-warning: #f7b747;
+  --color-danger: #ff7a84;
+  --color-info: #7fb0ff;
+  --color-overlay: rgba(4, 4, 6, 0.72);
+  --color-shadow: rgba(0, 0, 0, 0.2);
+  --color-shadow-heavy: rgba(0, 0, 0, 0.5);
 
-  /* Board canvas: graph paper with soft, tactile sticky-note cards on top */
-  --color-edge: #48453d;
-  --color-ink-shadow: rgba(0, 0, 0, 0.5);
-  --color-soft-shadow: rgba(0, 0, 0, 0.6);
-  --color-canvas: #141412;
-  --color-grid: rgba(255, 255, 255, 0.022);
-  --color-grid-major: rgba(255, 255, 255, 0.048);
-  --shadow-hard-sm: 0 1px 0 var(--color-ink-shadow), 0 4px 12px -4px var(--color-soft-shadow);
-  --shadow-hard: 0 2px 0 var(--color-ink-shadow), 0 8px 20px -6px var(--color-soft-shadow);
-  --shadow-hard-lg: 0 2px 0 var(--color-ink-shadow), 0 24px 48px -12px var(--color-soft-shadow);
+  /* Tiered silhouettes: hero rims, panes, underlined header bands, frosted chrome */
+  --color-edge: #757582;
+  --color-hero-edge: #9696a3;
+  --color-pane-next: #18181b;
+  --color-pane-next-edge: #5c5c66;
+  --color-pane-hero: #161619;
+  --color-header-band: #202024;
+  --color-header-rule: #484852;
+  --color-inline-rule: rgba(244, 242, 236, 0.22);
+  --color-chrome: rgba(24, 24, 27, 0.82);
+  --color-chrome-edge: #3c3c42;
+  --color-canvas: #09090b;
+  --color-wash-amber: rgba(247, 183, 71, 0.07);
+  --color-wash-mint: rgba(92, 224, 154, 0.05);
+  --color-grain: rgba(255, 255, 255, 0.13);
+  /* Tailwind inlines shadow geometry, so themes retint through these colour vars and --drop-hard-y. */
+  --color-drop-sm: #4e4e58;
+  --color-drop: #5c5c68;
+  --color-drop-hero: #72727e;
+  --color-drop-haze: rgba(0, 0, 0, 0.75);
+  --color-deck-under: #34343c;
+  --shadow-hard-sm: 0 3px 0 var(--color-drop-sm);
+  --shadow-hard: 0 var(--drop-hard-y) 0 var(--color-drop);
+  --shadow-hard-lg: 0 6px 0 var(--color-drop-hero), 0 20px 44px -10px var(--color-drop-haze);
+  --shadow-deck: 0 4px 0 var(--color-drop), 0 8px 0 -2px var(--color-deck-under);
 
-  /* Sticky-note paper tints (opaque so the grid never shows through) */
-  --color-note-amber: #2f2617;
-  --color-note-amber-edge: #8a6427;
-  --color-note-sage: #1c2720;
-  --color-note-sage-edge: #3d6a4d;
-  --color-note-cream: #22211e;
-  --color-note-stone: #1b1a18;
+  /* Note tints (opaque so the canvas never shows through) */
+  --color-note-amber: #36250f;
+  --color-note-amber-edge: #f7b747;
+  --color-note-sage: #162a21;
+  --color-note-sage-edge: #5ce09a;
+  --color-note-cream: #252529;
+  --color-note-stone: #18181b;
+  /* Readable ink on the note tints, and the rim of amber CTAs */
+  --color-on-amber: #f7b747;
+  --color-on-sage: #5ce09a;
+  --color-cta-edge: #f7b747;
 
   /* shadcn-style tokens consumed by @blocknote/shadcn menus & popovers (dark default) */
-  --color-background: #141413;
-  --color-foreground: #e6e4de;
-  --color-popover: #201f1c;
-  --color-popover-foreground: #e6e4de;
-  --color-muted: #1c1c19;
-  --color-muted-foreground: #8a877f;
-  --color-accent-foreground: #111110;
-  --color-primary: #d4913b;
-  --color-primary-foreground: #111110;
-  --color-secondary: #1c1c19;
-  --color-secondary-foreground: #e6e4de;
-  --color-destructive: #d45d55;
-  --color-destructive-foreground: #ffffff;
-  --color-ring: #d4913b;
+  --color-background: #111114;
+  --color-foreground: #ecebe7;
+  --color-popover: #252529;
+  --color-popover-foreground: #ecebe7;
+  --color-muted: #18181b;
+  --color-muted-foreground: #9e9d96;
+  --color-accent-foreground: #09090b;
+  --color-primary: #f7b747;
+  --color-primary-foreground: #09090b;
+  --color-secondary: #222227;
+  --color-secondary-foreground: #ecebe7;
+  --color-destructive: #ff7a84;
+  --color-destructive-foreground: #09090b;
+  --color-ring: #f7b747;
 }
 
 :root {
   color-scheme: dark;
+  --drop-hard-y: 4px;
 }
 
 :root:not(.dark) {
   color-scheme: light;
-  /* Light theme: warm paper & charcoal ink */
-  --color-body: #f5f4ef;
-  --color-sidebar: #f3f2ec;
-  --color-panel: #faf9f5;
-  --color-content: #faf9f5;
-  --color-surface: #f1efe8;
-  --color-surface-hover: #e7e4db;
-  --color-border: #dcd8cc;
-  --color-accent: #a66214;
-  --color-accent-warm: #a66214;
-  --color-accent-soft: rgba(166, 98, 20, 0.09);
+  /* Light theme: Warm Studio Paper with charcoal ink rims */
+  --color-body: #efeae0;
+  --color-sidebar: #f7f3ea;
+  --color-panel: #f7f3ea;
+  --color-content: #f7f3ea;
+  --color-surface: #f2ede2;
+  --color-surface-hover: #e8e1d3;
+  --color-border: #d6cdbc;
+  --color-accent: #b85d0b;
+  --color-accent-warm: #f4ad49;
+  --color-accent-soft: rgba(244, 173, 73, 0.22);
   --color-input: #ffffff;
   --color-card: #ffffff;
-  --color-control: #f2f0e9;
-  --color-control-hover: #e7e4db;
-  --color-control-border: #d7d3c7;
-  --color-text: #1f1e1b;
-  --color-text-muted: #6c6960;
-  --color-text-heading: #12110f;
-  --color-text-link: #995810;
-  --color-text-code: #854d12;
-  --color-scrollbar-thumb: #d2cec3;
+  --color-control: #f2ede2;
+  --color-control-hover: #e6dfd0;
+  --color-control-border: #c5baa6;
+  --color-text: #1c1915;
+  --color-text-muted: #5f584d;
+  --color-text-heading: #0e0c0a;
+  --color-text-link: #9a4c06;
+  --color-text-code: #85440a;
+  --color-scrollbar-thumb: #cbbfaa;
   --color-scrollbar-track: transparent;
-  --color-success: #2c7a4f;
-  --color-warning: #995810;
-  --color-danger: #b83c35;
-  --color-info: #2d649c;
-  --color-overlay: rgba(20, 18, 14, 0.28);
-  --color-shadow: rgba(0, 0, 0, 0.04);
-  --color-shadow-heavy: rgba(0, 0, 0, 0.12);
+  --color-success: #157547;
+  --color-warning: #b85d0b;
+  --color-danger: #b81e2c;
+  --color-info: #2457a8;
+  --color-overlay: rgba(28, 25, 21, 0.32);
+  --color-shadow: rgba(14, 12, 10, 0.06);
+  --color-shadow-heavy: rgba(14, 12, 10, 0.16);
 
-  --color-edge: #d6ccb4;
-  --color-ink-shadow: rgba(92, 74, 40, 0.12);
-  --color-soft-shadow: rgba(92, 74, 40, 0.18);
-  --color-canvas: #f3efe4;
+  --color-edge: #2b2620;
+  --color-hero-edge: #0e0c0a;
+  --color-pane-next: #faf7f0;
+  --color-pane-next-edge: #1c1915;
+  --color-pane-hero: #ffffff;
+  --color-header-band: #f2ede2;
+  --color-header-rule: #1c1915;
+  --color-inline-rule: rgba(14, 12, 10, 0.22);
+  --color-chrome: rgba(255, 253, 248, 0.84);
+  --color-chrome-edge: rgba(14, 12, 10, 0.24);
+  --color-canvas: #efeae0;
+  --color-wash-amber: rgba(244, 173, 73, 0.16);
+  --color-wash-mint: rgba(92, 200, 140, 0.1);
+  --color-grain: rgba(28, 25, 21, 0.16);
+  --color-drop-sm: #2b2620;
+  --color-drop: #1c1915;
+  --color-drop-hero: #0e0c0a;
+  --color-drop-haze: rgba(14, 12, 10, 0.22);
+  --color-deck-under: rgba(28, 25, 21, 0.22);
+  --drop-hard-y: 4px;
 
-  --color-note-amber: #fff3cf;
-  --color-note-amber-edge: #e2b955;
-  --color-note-sage: #e8f4ea;
-  --color-note-sage-edge: #a3cfb1;
-  --color-note-cream: #fffdf8;
-  --color-note-stone: #ece8de;
-  --color-grid: rgba(60, 52, 36, 0.038);
-  --color-grid-major: rgba(60, 52, 36, 0.075);
+  --color-note-amber: #ffefc0;
+  --color-note-amber-edge: #0e0c0a;
+  --color-note-sage: #daf6e6;
+  --color-note-sage-edge: #0e0c0a;
+  --color-note-cream: #ffffff;
+  --color-note-stone: #f2ede2;
+  --color-on-amber: #7a3d05;
+  --color-on-sage: #0d5a35;
+  --color-cta-edge: #0e0c0a;
 
-  --color-background: #faf9f5;
-  --color-foreground: #1f1e1b;
+  --color-background: #f7f3ea;
+  --color-foreground: #1c1915;
   --color-popover: #ffffff;
-  --color-popover-foreground: #1f1e1b;
-  --color-muted: #f1efe8;
-  --color-muted-foreground: #6c6960;
-  --color-accent-foreground: #ffffff;
-  --color-primary: #a66214;
+  --color-popover-foreground: #1c1915;
+  --color-muted: #f2ede2;
+  --color-muted-foreground: #5f584d;
+  --color-accent-foreground: #0e0c0a;
+  --color-primary: #b85d0b;
   --color-primary-foreground: #ffffff;
-  --color-secondary: #f1efe8;
-  --color-secondary-foreground: #1f1e1b;
-  --color-destructive: #b83c35;
+  --color-secondary: #f2ede2;
+  --color-secondary-foreground: #1c1915;
+  --color-destructive: #b81e2c;
   --color-destructive-foreground: #ffffff;
-  --color-ring: #a66214;
+  --color-ring: #b85d0b;
 }
 
 html,
@@ -399,17 +436,20 @@ body.wikindie-resizing * {
   display: none;
 }
 
-/* Graph-paper canvas behind boards. `local` keeps the grid scrolling with the content. */
+/*
+ * Atmospheric studio canvas: two soft blurred washes (amber + mint) and a faint dot grain.
+ * Washes are viewport-fixed so nested canvases line up seamlessly; the grain scrolls with content.
+ * Backgrounds only, no pseudo-elements, so overflow, stacking and scroll sizes stay untouched.
+ */
 .board-grid-bg {
   background-color: var(--color-canvas);
   background-image:
-    linear-gradient(var(--color-grid-major) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-grid-major) 1px, transparent 1px),
-    linear-gradient(var(--color-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
-  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
-  background-position: -1px -1px;
-  background-attachment: local;
+    radial-gradient(var(--color-grain) 1.25px, transparent 1.25px),
+    radial-gradient(ellipse 55% 50% at 12% 8%, var(--color-wash-amber), transparent 70%),
+    radial-gradient(ellipse 50% 55% at 92% 96%, var(--color-wash-mint), transparent 70%);
+  background-size: 22px 22px, 100vw 100vh, 100vw 100vh;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-attachment: local, fixed, fixed;
 }
 
 .board-scroll {
@@ -418,4 +458,25 @@ body.wikindie-resizing * {
 
 .board-scroll::-webkit-scrollbar {
   display: none;
+}
+
+@keyframes mm-page-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mm-page-enter {
+  animation: mm-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-page-enter {
+    animation: none;
+  }
 }

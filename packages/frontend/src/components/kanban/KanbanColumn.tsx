@@ -8,6 +8,7 @@ import { Button } from '../ui/Button'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
 import { SelectMenu } from '../ui/SelectMenu'
+import { zoneBand, zoneCount, ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 import { KanbanCard } from './KanbanCard'
 
 export function KanbanColumn({
@@ -136,7 +137,7 @@ export function KanbanColumn({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl border-[1.5px] border-edge bg-surface p-3 shadow-hard transition ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'ring-2 ring-accent/60' : ''}`}
+      className={`relative overflow-hidden rounded-3xl border-[2.5px] border-pane-next-edge bg-pane-next p-3 shadow-hard transition ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'ring-2 ring-accent/60' : ''}`}
       draggable={editable}
       ref={columnRef}
       onDragEnd={endColumnDrag}
@@ -177,7 +178,7 @@ export function KanbanColumn({
           </span>
         </div>
       )}
-      <div className="-mx-3 -mt-3 mb-3 flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
+      <div className={`-mx-3 -mt-3 mb-3 ${zoneBand} px-4 py-2.5`}>
         {editable && renaming ? (
           <form
             className="min-w-0 flex-1"
@@ -194,11 +195,14 @@ export function KanbanColumn({
             />
           </form>
         ) : (
-          <h3 className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-text-heading">
-            <PageIcon icon={column.icon} fallback="column" className="size-4 shrink-0" />
-            <span className="min-w-0 truncate">{column.title}</span>
-            <span className="shrink-0 rounded-full bg-surface px-2 font-mono text-[11px] font-medium tabular-nums text-text-muted">{cardsToRender.length}</span>
-          </h3>
+          <>
+            <h3 className={zoneTitle}>
+              <PageIcon icon={column.icon} fallback="column" className="size-4 shrink-0" />
+              <span className="min-w-0 truncate">{column.title}</span>
+            </h3>
+            <ZoneRule />
+            <span className={zoneCount}>{cardsToRender.length}</span>
+          </>
         )}
         {editable && (
           <div className="relative flex items-center gap-0.5">

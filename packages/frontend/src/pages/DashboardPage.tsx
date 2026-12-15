@@ -286,7 +286,7 @@ export function DashboardPage() {
         {tabs.map((item) => (
           <button
             key={item.id}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition ${tab === item.id ? 'bg-accent text-white' : 'bg-control text-text-muted hover:bg-control-hover hover:text-text'}`}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition ${tab === item.id ? 'bg-accent-warm text-accent-foreground' : 'bg-control text-text-muted hover:bg-control-hover hover:text-text'}`}
             onClick={() => setTab(item.id)}
           >
             {item.id === 'users' && <Shield size={14} />}

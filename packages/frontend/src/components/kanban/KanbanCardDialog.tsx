@@ -13,6 +13,7 @@ import { Button } from '../ui/Button'
 import { UserIconBadge } from '../ui/AssigneeBadges'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { SelectMenu } from '../ui/SelectMenu'
+import { ZoneHeader } from '../ui/ZoneHeader'
 
 const BlockEditor = lazy(() => import('../editor/BlockEditor').then((module) => ({ default: module.BlockEditor })))
 
@@ -251,22 +252,23 @@ export function KanbanCardDialog({
       <section
         aria-label={card.title}
         aria-modal="true"
-        className="relative mx-auto mt-6 mb-2 flex max-h-[calc(100dvh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[1.5px] border-edge bg-note-cream shadow-hard-lg"
+        className="relative mx-auto mt-6 mb-2 flex max-h-[calc(100dvh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[3px] border-hero-edge bg-card shadow-hard-lg"
         role="dialog"
       >
-        <button
-          aria-label="Close task"
-          className="absolute right-3 top-3 z-10 grid size-8 place-items-center rounded-full text-text-muted transition hover:bg-surface-hover hover:text-text"
-          onClick={onClose}
-          type="button"
-        >
-          <X size={17} />
-        </button>
+        <ZoneHeader className="px-4 py-2 sm:px-7" count={card.id || undefined} dot={cardType === 'bug' ? 'bg-danger' : 'bg-accent'} title={cardTypeLabel(cardType)}>
+          <button
+            aria-label="Close task"
+            className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-edge bg-card text-text-muted transition hover:text-text-heading"
+            onClick={onClose}
+            type="button"
+          >
+            <X size={16} />
+          </button>
+        </ZoneHeader>
 
         <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-7 sm:pt-6">
           {/* Metadata pills */}
-          <div className="flex flex-wrap items-center gap-1.5 pr-9">
-            {card.id && <span className="mr-1 font-mono text-xs font-semibold text-accent">{card.id}</span>}
+          <div className="flex flex-wrap items-center gap-1.5">
             {canMove ? (
               <SelectMenu
                 ariaLabel="Column"
@@ -422,8 +424,8 @@ export function KanbanCardDialog({
 
           {/* Agent question */}
           {card.waiting && (
-            <div className="mt-4 rounded-3xl border-[1.5px] border-note-amber-edge bg-note-amber px-4 py-3 shadow-hard-sm">
-              <div className="flex items-baseline justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-accent">
+            <div className="mt-4 rounded-3xl border-[2.5px] border-note-amber-edge bg-note-amber px-4 py-3 shadow-hard">
+              <div className="flex items-baseline justify-between gap-2 border-b-[1.5px] border-inline-rule pb-1.5 text-[11px] font-bold uppercase tracking-wider text-on-amber">
                 <span>Needs your answer</span>
                 <span className="font-mono font-medium normal-case">
                   {card.waiting.by ? `${card.waiting.by} · ` : ''}

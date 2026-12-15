@@ -1,6 +1,7 @@
-import { Check, CheckCircle2, ListChecks, Plus, Settings } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Archive, Bot, Check, Columns3, Filter, ListChecks, MoreVertical, Plus, Settings, Table2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useZoomOutToMap } from '../../hooks/useZoomOutToMap'
 import { api, type CardPriority, type CardType, type KanbanBoard as Board, type KanbanCard as Card, type PageBundle, type TaskIdSettings } from '../../lib/api'
 import { cardTypeLabel, cardTypeOptions } from '../../lib/cardType'
 import { createKanbanColumn, getActiveColumnReorderSource, hasColumnDragPayload, isDoneColumn, sortBoardByPriority } from '../../lib/kanban'
@@ -9,17 +10,20 @@ import { priorityColor, priorityLabel, priorityRank } from '../../lib/priority'
 import { canWrite, useAuthStore, useGuestMode, useTaskFiltersStore } from '../../lib/store'
 import { compileSearchRegex, defaultTaskFilters, hasAppliedFilters, matchesKanbanCardFilters, type TaskFilterValues } from '../../lib/taskFilters'
 import { useMobileTaskPanel } from '../layout/AppLayout'
-import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
+import { RailButton, RailMenu, RailMenuItem, railMenuDivider, RailSlot } from '../layout/LeftRail'
 import { UserIconBadge } from '../ui/AssigneeBadges'
 import { Button } from '../ui/Button'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
 import { SelectMenu } from '../ui/SelectMenu'
-import { BoardFilterBar, FilterPill, useActiveFilterCount } from './BoardFilters'
+import { BoardFilterBar, useActiveFilterCount } from './BoardFilters'
+import { CaptureSlip, emptyCapture, type CaptureDraft } from './CaptureSlip'
 import { KanbanCardDialog } from './KanbanCardDialog'
 import { KanbanColumn } from './KanbanColumn'
-import { SimpleBoardView, type IndexedCard } from './SimpleBoardView'
+import type { IndexedCard } from './roundtable/boardModel'
+import { Sheet } from './roundtable/parts'
+import { Roundtable, roundtableStackedQuery, useMediaQuery } from './roundtable/Roundtable'
 
 type BoardViewMode = 'agentic' | 'board' | 'table'
 const boardViewStorageKey = 'wikindie:board-view'
@@ -28,6 +32,16 @@ function readStoredBoardView(): BoardViewMode {
   const value = localStorage.getItem(boardViewStorageKey)
   if (value === 'board' || value === 'table' || value === 'agentic') return value
   return 'agentic'
+}
+
+const viewOptions = [
+  { id: 'agentic', label: 'Agentic', Icon: Bot },
+  { id: 'board', label: 'Kanban', Icon: Columns3 },
+  { id: 'table', label: 'Table', Icon: Table2 },
+] as const
+
+function isTypingTarget(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]'))
 }
 
 function defaultColumnIcon(title: string) {
@@ -107,7 +121,21 @@ export function KanbanBoard({
   const [taskIdPrefix, setTaskIdPrefix] = useState(() => taskIdSettingsFromFrontmatter(frontmatter, title || path).prefix)
   const [viewMode, setViewModeState] = useState<BoardViewMode>(readStoredBoardView)
   const [activeCard, setActiveCard] = useState<null | { columnIndex: number; cardIndex: number }>(null)
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const [capture, setCapture] = useState<CaptureDraft>(emptyCapture)
+  const captureReturnFocus = useRef<Element | null>(null)
+  const boardSectionRef = useRef<HTMLElement>(null)
+  const boardScrollRef = useRef<HTMLDivElement>(null)
+  const zoomOutProgress = useZoomOutToMap({
+    containerRef: boardSectionRef,
+    scrollContainerRef: boardScrollRef,
+    pagePath: path,
+    disabled: Boolean(activeCard) || metaEditing || addingColumn || captureOpen,
+  })
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const roundtableStacked = useMediaQuery(roundtableStackedQuery)
+  // The Roundtable fits the viewport, so the board area never scrolls and plain wheel-down zooms out to the map.
+  const roundtableFits = viewMode === 'agentic' && !roundtableStacked
   const activeFilterCount = useActiveFilterCount(showAssignees)
   const setViewMode = (mode: BoardViewMode) => {
     setViewModeState(mode)
@@ -296,10 +324,10 @@ export function KanbanBoard({
     void update(next)
   }
 
-  const quickAddCard = (cardTitle: string, type: CardType, columnIndex: number) => {
+  const quickAddCard = (cardTitle: string, type: CardType, columnIndex: number, description?: string) => {
     if (!mayWrite || !board.columns[columnIndex]) return
     const next = structuredClone(board)
-    next.columns[columnIndex].cards.push({ title: cardTitle, type, assignees: [], labels: [] })
+    next.columns[columnIndex].cards.push({ title: cardTitle, type, description, assignees: [], labels: [] })
     void update(next)
   }
 
@@ -361,6 +389,31 @@ export function KanbanBoard({
     if (changed) void update(next)
   }
 
+  const openCapture = () => {
+    if (!mayWrite) return
+    if (!captureOpen) captureReturnFocus.current = document.activeElement
+    setCaptureOpen(true)
+  }
+
+  const closeCapture = () => {
+    setCaptureOpen(false)
+    if (captureReturnFocus.current instanceof HTMLElement) captureReturnFocus.current.focus()
+  }
+
+  // `C` opens the capture slip, unless the user is typing, holds a modifier, or a dialog is open.
+  useEffect(() => {
+    if (!mayWrite) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'c' || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement) || document.querySelector('[aria-modal="true"], [role="dialog"]')) return
+      event.preventDefault()
+      captureReturnFocus.current = document.activeElement
+      setCaptureOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mayWrite])
+
   const acceptColumnDrag = (event: React.DragEvent) => {
     if (!mayWrite) return
     if (getActiveColumnReorderSource() === null && !hasColumnDragPayload(event.dataTransfer)) return
@@ -371,94 +424,70 @@ export function KanbanBoard({
   const filterBar = <BoardFilterBar assignees={assigneeOptions} labels={labelOptions} showAssignees={showAssignees} />
 
   return (
-    <section className="flex h-full min-h-0 flex-col" onDragEnter={acceptColumnDrag} onDragOver={acceptColumnDrag}>
-      <header className="mx-2 mt-2 flex h-12 shrink-0 items-center justify-between gap-3 rounded-full border-[1.5px] border-edge bg-card/90 pl-4 pr-1.5 shadow-hard-sm backdrop-blur-sm sm:mx-3">
-        <h1 className="flex min-w-0 items-center gap-2 font-display text-base font-bold text-text-heading">
-          <PageIcon icon={icon} fallback="board" className="shrink-0" />
-          <span className="truncate">{displayTitle}</span>
-        </h1>
-        <div className="flex shrink-0 items-center gap-2">
-          {saving && (
-            <span className="font-mono text-[11px] text-text-muted">Saving...</span>
+    <section
+      ref={boardSectionRef}
+      className="relative flex h-full min-h-0 flex-col transition-transform duration-150"
+      onDragEnter={acceptColumnDrag}
+      onDragOver={acceptColumnDrag}
+      style={zoomOutProgress > 0 ? { transform: `scale(${1 - zoomOutProgress * 0.05})` } : undefined}
+    >
+      <h1 className="sr-only">{displayTitle}</h1>
+      <RailSlot>
+        {mayWrite && <RailButton active={captureOpen} icon={<Plus size={20} strokeWidth={2.5} />} label="New task" short="Task" shortcut="C" tone="cta" onClick={() => (captureOpen ? closeCapture() : openCapture())} />}
+        {viewOptions.map(({ id, label, Icon }) => (
+          <RailButton key={id} active={viewMode === id} icon={<Icon size={18} />} label={`${label} view`} short={label} only="desktop" onClick={() => setViewMode(id)} />
+        ))}
+        <RailMenu
+          active={activeFilterCount > 0}
+          badge={activeFilterCount}
+          icon={<Filter size={18} />}
+          label="Filter tasks"
+          only="desktop"
+          onOpenChange={setFiltersOpen}
+          open={filtersOpen}
+          popoverClassName="w-[380px] p-0 [&>div]:border-0 [&>div]:shadow-none"
+        >
+          {filterBar}
+        </RailMenu>
+        <RailMenu icon={<MoreVertical size={18} />} label="Board options" short="More" popoverClassName="w-[240px]">
+          {(close) => (
+            <>
+              <div className="mb-1 grid grid-cols-3 gap-1 min-[900px]:hidden" role="group" aria-label="Board view">
+                {viewOptions.map(({ id, label, Icon }) => (
+                  <button key={id} aria-pressed={viewMode === id} className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${viewMode === id ? 'bg-text text-content' : 'text-text-muted hover:bg-surface-hover'}`} onClick={() => { setViewMode(id); close() }} type="button">
+                    <Icon size={15} /> {label}
+                  </button>
+                ))}
+              </div>
+              <div className="min-[900px]:hidden">
+                <RailMenuItem icon={<Filter size={15} />} onSelect={() => { close(); setFiltersOpen(true) }}>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</RailMenuItem>
+              </div>
+              <RailMenuItem icon={<ListChecks size={15} />} onSelect={() => { close(); openTasks() }}>Task overview</RailMenuItem>
+              {mayWrite ? (
+                <>
+                  {railMenuDivider}
+                  <RailMenuItem icon={<Settings size={15} />} onSelect={() => { close(); setMetaEditing(true) }}>Edit title, icon, task IDs</RailMenuItem>
+                  {viewMode !== 'agentic' && <RailMenuItem icon={<Plus size={15} />} onSelect={() => { close(); setAddingColumn(true) }}>Add column</RailMenuItem>}
+                  <RailMenuItem icon={<Archive size={15} />} onSelect={() => { close(); archiveDone() }}>Archive shipped</RailMenuItem>
+                </>
+              ) : (
+                <div className="px-3 py-2 text-xs text-text-muted">Read only</div>
+              )}
+            </>
           )}
-          {viewMode !== 'agentic' && <FilterPill count={activeFilterCount} onToggle={() => setFiltersOpen((value) => !value)} open={filtersOpen} />}
-          <div className="hidden items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-card p-0.5 text-xs sm:flex" role="group" aria-label="Board view">
-            {([
-              { id: 'agentic', label: 'Agentic' },
-              { id: 'board', label: 'Kanban' },
-              { id: 'table', label: 'Table' },
-            ] as const).map((option) => (
-              <button
-                key={option.id}
-                aria-pressed={viewMode === option.id}
-                className={`rounded-full px-2.5 py-0.5 font-semibold transition ${viewMode === option.id ? 'bg-text text-content' : 'text-text-muted hover:text-text'}`}
-                onClick={() => setViewMode(option.id)}
-                type="button"
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          {mayWrite && viewMode === 'board' && <Button className="hidden py-1 sm:inline-flex" onClick={() => setAddingColumn((v) => !v)}>{addingColumn ? 'Close' : 'Add column'}</Button>}
-          <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
-            onClick={openTasks}
-            title="Task overview"
-            aria-label="Open task overview"
-            type="button"
-          >
-            <ListChecks size={15} />
-          </button>
-          <ActionMenu
-            buttonClassName="grid size-8 place-items-center rounded-md text-text-muted transition hover:bg-surface-hover hover:text-text"
-            iconSize={16}
-            label="Board actions"
-            menuClassName="w-48"
-          >
-            {({ close }) => (
-              <>
-                <ActionMenuItem onSelect={() => { setViewMode('agentic'); close() }}>
-                  <ListChecks size={14} /> Agentic view
-                </ActionMenuItem>
-                <ActionMenuItem onSelect={() => { setViewMode('board'); close() }}>
-                  <ListChecks size={14} /> Kanban view
-                </ActionMenuItem>
-                <ActionMenuItem onSelect={() => { setViewMode('table'); close() }}>
-                  <ListChecks size={14} /> Table view
-                </ActionMenuItem>
-                {mayWrite ? (
-                  <>
-                    <div className="my-1 border-t border-border" />
-                    <ActionMenuItem onSelect={() => { setMetaEditing((open) => !open); close() }}>
-                      <Settings size={14} /> {metaEditing ? 'Close board meta' : 'Board meta'}
-                    </ActionMenuItem>
-                    <ActionMenuItem onSelect={() => { archiveDone(); close() }}>
-                      <CheckCircle2 size={14} /> Archive shipped
-                    </ActionMenuItem>
-                    <ActionMenuItem onSelect={() => { setAddingColumn((open) => !open); setViewMode('board'); close() }}>
-                      <Plus size={14} /> {addingColumn ? 'Close column form' : 'Add column'}
-                    </ActionMenuItem>
-                  </>
-                ) : (
-                  <div className="px-3 py-2 text-sm text-text-muted">Read only</div>
-                )}
-              </>
-            )}
-          </ActionMenu>
-        </div>
-      </header>
+        </RailMenu>
+      </RailSlot>
+      {saving && <span className="pointer-events-none absolute right-4 top-5 z-20 rounded-full border-[1.5px] border-chrome-edge bg-chrome px-2.5 py-0.5 font-mono text-[11px] text-text-muted backdrop-blur-md">Saving...</span>}
 
-      <div className="board-scroll board-grid-bg flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-6 md:px-8">
+      <div
+        ref={boardScrollRef}
+        className={`board-scroll board-grid-bg flex min-h-0 flex-1 flex-col overflow-x-hidden ${
+          roundtableFits ? 'overflow-y-hidden' : 'overflow-y-auto'
+        } ${viewMode === 'agentic' ? '' : 'px-4 pb-5 pt-16 sm:px-6 md:px-8'}`}
+      >
       {mayWrite && metaEditing && (
-        <article className="mb-4 max-w-5xl rounded-3xl border-[1.5px] border-edge bg-card p-4 shadow-hard sm:mb-6 sm:p-5">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-text">Board meta</h3>
-              <p className="text-xs text-text-muted">Title, icon, and task IDs.</p>
-            </div>
-          </div>
-
-          <div className="space-y-5">
+        <Sheet title="Board settings" width="max-w-2xl" onClose={() => setMetaEditing(false)}>
+          <div className="space-y-5 p-4 sm:p-5">
             <div className="space-y-1.5">
               <label htmlFor="board-meta-title" className="block text-xs font-semibold uppercase tracking-wide text-text-muted">Title</label>
               <input
@@ -512,49 +541,48 @@ export function KanbanBoard({
                 <p className="mt-2 text-xs text-text-muted">Example next ID format: <span className="font-semibold text-text">[{normalizeTaskIdPrefix(taskIdPrefix || metaTitle)}-1]</span></p>
               </div>
             </div>
-          </div>
 
-          <div className="mt-5 flex gap-2 border-t border-border pt-4">
-            <Button variant="primary" onClick={() => void saveMeta()}>Save changes</Button>
-            <Button onClick={() => setMetaEditing(false)}>Cancel</Button>
+            <div className="flex gap-2 border-t border-border pt-4">
+              <Button variant="primary" onClick={() => void saveMeta()}>Save changes</Button>
+              <Button onClick={() => setMetaEditing(false)}>Cancel</Button>
+            </div>
           </div>
-        </article>
+        </Sheet>
       )}
-      {mayWrite && addingColumn && viewMode === 'board' && (
-        <form
-          className="mb-4 flex max-w-md flex-col gap-3 rounded-2xl border-[1.5px] border-edge bg-card p-4 shadow-hard sm:mb-6 sm:flex-row sm:items-center"
-          onSubmit={(event) => {
-            event.preventDefault()
-            addColumn()
-          }}
-        >
-          <input
-            autoFocus
-            className="min-w-0 flex-1 rounded-full border-[1.5px] border-accent bg-input px-3.5 py-2 text-sm text-text outline-none"
-            value={newColumnTitle}
-            onChange={(event) => setNewColumnTitle(event.target.value)}
-            placeholder="Column title"
-          />
-          <Button className="w-full justify-center sm:w-auto" type="submit">Add</Button>
-        </form>
-      )}
-      {viewMode !== 'agentic' && filtersOpen && (
-        <div className="mb-4">{filterBar}</div>
+      {mayWrite && addingColumn && (
+        <Sheet title="Add column" width="max-w-md" onClose={() => setAddingColumn(false)}>
+          <form
+            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center"
+            onSubmit={(event) => {
+              event.preventDefault()
+              addColumn()
+            }}
+          >
+            <input
+              autoFocus
+              className="min-w-0 flex-1 rounded-full border-[1.5px] border-accent bg-input px-3.5 py-2 text-sm text-text outline-none"
+              value={newColumnTitle}
+              onChange={(event) => setNewColumnTitle(event.target.value)}
+              placeholder="Column title"
+            />
+            <Button className="w-full justify-center sm:w-auto" type="submit">Add</Button>
+          </form>
+        </Sheet>
       )}
       {viewMode === 'agentic' ? (
-        <SimpleBoardView
-          board={board}
-          filterPill={<FilterPill count={activeFilterCount} onToggle={() => setFiltersOpen((value) => !value)} open={filtersOpen} />}
-          filterBar={filtersOpen ? filterBar : null}
-          filtered={filtersApplied}
-          visibleColumns={visibleColumns}
-          editable={mayWrite}
-          onOpenCard={setActiveCard}
-          onMove={moveCard}
-          onQuickAdd={quickAddCard}
-          onReplyWaiting={replyWaiting}
-          onDismissWaiting={dismissWaiting}
-        />
+        <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+          <Roundtable
+            board={board}
+            filtered={filtersApplied}
+            stacked={roundtableStacked}
+            visibleColumns={visibleColumns}
+            editable={mayWrite}
+            onOpenCard={setActiveCard}
+            onMove={moveCard}
+            onReplyWaiting={replyWaiting}
+            onDismissWaiting={dismissWaiting}
+          />
+        </div>
       ) : viewMode === 'board' ? (
         <div className="workspace-scroll min-h-0 flex-1 overflow-x-auto overflow-y-visible pb-3 pr-2">
           <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:w-max sm:grid-flow-col sm:auto-cols-[280px] sm:grid-cols-none sm:gap-4">
@@ -638,6 +666,17 @@ export function KanbanBoard({
       )}
       </div>
 
+      {zoomOutProgress > 0 && (
+        <div className="pointer-events-none absolute bottom-12 left-1/2 z-40 w-56 -translate-x-1/2 overflow-hidden rounded-full border-[1.5px] border-accent bg-card/95 px-3.5 py-2 text-center shadow-hard">
+          <span className="block text-xs font-semibold text-text-heading">Zooming out to Mind Map...</span>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface">
+            <div className="h-full w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${zoomOutProgress})` }} />
+          </div>
+        </div>
+      )}
+      {mayWrite && captureOpen && <CaptureSlip board={board} draft={capture} onChange={setCapture} onClose={closeCapture} onSubmit={quickAddCard} />}
+      {/* The Roundtable keeps each count on the object that owns it, so it has no footer. */}
+      {viewMode !== 'agentic' && (
       <footer className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-border bg-content px-4 font-mono text-[11px] text-text-muted md:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <span>{showFilteredCount ? `${shownCardCount}/${cardCount} shown` : `${cardCount - doneCount - archivedCount} open`}</span>
@@ -645,9 +684,10 @@ export function KanbanBoard({
           {archivedCount > 0 && <span>{archivedCount} archived</span>}
         </div>
         <div className="shrink-0">
-          {viewMode === 'agentic' ? 'Agentic' : viewMode === 'board' ? 'Kanban' : 'Table'}
+          {viewMode === 'board' ? 'Kanban' : 'Table'}
         </div>
       </footer>
+      )}
     </section>
   )
 }

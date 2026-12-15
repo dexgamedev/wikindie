@@ -2,11 +2,11 @@ import { Bot } from 'lucide-react'
 import type { KanbanCard } from '../../lib/api'
 
 const agentTones = [
-  'border-note-amber-edge bg-note-amber text-accent',
-  'border-note-sage-edge bg-note-sage text-success',
-  'border-info/45 bg-info/12 text-info',
-  'border-danger/40 bg-danger/10 text-danger',
-  'border-edge bg-surface text-text',
+  'border-note-amber-edge bg-note-amber text-on-amber',
+  'border-note-sage-edge bg-note-sage text-on-sage',
+  'border-info/70 bg-info/12 text-info',
+  'border-danger/70 bg-danger/10 text-danger',
+  'border-edge bg-surface text-text-heading',
 ] as const
 
 function toneForAgent(name: string) {
@@ -52,7 +52,7 @@ export function AgentBadge({
 
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1 rounded-full border font-mono font-semibold leading-none ${
+      className={`inline-flex max-w-full items-center gap-1 rounded-full border-[1.5px] font-mono font-bold leading-none ${
         compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
       } ${tone} ${className}`}
       title={`Agent: ${clean}`}
