@@ -64,6 +64,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   const openSearch = useCallback(() => {
     if (!searchOpen) returnFocus.current = document.activeElement
+    setBriefingOpen(false)
     setSearchOpen(true)
   }, [searchOpen])
 
@@ -94,7 +95,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <LeftRail
             attentionItems={attentionItems}
             briefingOpen={briefingOpen}
-            onOpenBriefing={() => setBriefingOpen(true)}
+            onOpenBriefing={() => {
+              if (searchOpen) closeSearch()
+              setBriefingOpen((open) => !open)
+            }}
             onOpenSearch={() => (searchOpen ? closeSearch() : openSearch())}
             onToggleTree={() => setTreeOpen((open) => !open)}
             pagePath={pagePath}
@@ -106,10 +110,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <main className="relative isolate min-h-0 min-w-0 overflow-hidden max-[899px]:pb-[calc(76px+max(10px,env(safe-area-inset-bottom)))]">
             <div className={searching ? 'hidden' : 'h-full'}>{children}</div>
             {searching && <SearchResultsGrid query={query} onClear={closeSearch} />}
-            {!searchOpen && <ContextPill onOpenTree={() => setTreeOpen(true)} pagePath={pagePath} />}
+            {!searchOpen && !briefingOpen && <ContextPill onOpenTree={() => setTreeOpen(true)} pagePath={pagePath} />}
             {searchOpen && <SearchOverlay onClose={closeSearch} query={query} setQuery={setQuery} />}
+            {briefingOpen && <BriefingOverlay onClose={() => setBriefingOpen(false)} pagePath={pagePath} />}
           </main>
-          {briefingOpen && <BriefingOverlay onClose={() => setBriefingOpen(false)} pagePath={pagePath} />}
         </RailSlotContext.Provider>
       </AttentionContext.Provider>
     </div>

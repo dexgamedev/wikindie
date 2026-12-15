@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 
-// Underlined container header pieces: `• LABEL ═══════ [count] actions`.
+// Underlined container header pieces: `• LABEL     [count] actions`.
 export const zoneBand = 'flex min-w-0 shrink-0 items-center gap-2.5 border-b-2 border-header-rule bg-header-band'
 export const zoneTitle = 'flex min-w-0 items-center gap-2 truncate font-display text-[12px] font-extrabold uppercase tracking-[0.08em] text-text-heading'
 export const zoneCount = 'shrink-0 rounded-full border-[1.5px] border-header-rule bg-card px-2 py-px font-mono text-[11px] font-bold tabular-nums text-text-heading'
 
 export function ZoneRule() {
-  return <span aria-hidden className="h-[2px] min-w-4 flex-1 rounded-full bg-inline-rule" />
+  return <span aria-hidden className="min-w-2 flex-1" />
 }
 
 /** Full-width header band for a die-cut pane. `dot` is a colour class or a custom indicator node. */

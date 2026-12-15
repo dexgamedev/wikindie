@@ -6,7 +6,7 @@ import { formatShortAge } from '../../../lib/age'
 import { AgentBadge, cardAgentName } from '../../ui/AgentBadge'
 import { AssigneeStack } from '../../ui/AssigneeBadges'
 import { ctaButton } from '../../ui/Button'
-import { ZoneHeader } from '../../ui/ZoneHeader'
+import { ZoneRule, zoneTitle } from '../../ui/ZoneHeader'
 import { cardKey, plainText, splitBoard, type AgentGroup, type IndexedCard, type VisibleColumns } from './boardModel'
 import { actionButton, cardOpenProps, CardPeople, only, openableCard, QueueActions, shipButton, TaskChips, type QueueMoves } from './parts'
 import { QueueSheet } from './QueueSheet'
@@ -167,76 +167,75 @@ export function Roundtable({
   const loneAgent = !stacked && !question && pageAgents.length === 1 && agents.length === 1
 
   const activeHero = (
-    <section aria-label="Active now" className={`flex min-w-0 flex-col rounded-3xl border-[3px] border-hero-edge bg-pane-hero shadow-hard-lg ${stacked ? '' : 'min-h-0'}`}>
-      <ZoneHeader
-        className="rounded-t-[21px] px-3 py-2 sm:px-4"
-        count={<>{workingCount} working{waiting.length > 0 && <span className="text-accent"> · {waiting.length} waiting</span>}</>}
-        dot={
-          <span className="relative flex size-2 shrink-0">
-            {workingCount > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />}
-            <span className={`relative inline-flex size-2 rounded-full ${workingCount > 0 ? 'bg-success' : 'bg-text-muted/50'}`} />
-          </span>
-        }
-        title="Active now"
-      >
+    <section aria-label="Active" className={`flex min-w-0 flex-col gap-3 ${stacked ? '' : 'min-h-0 pl-6'}`}>
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-border/80 pb-2">
+        <span className="relative flex size-2 shrink-0">
+          {workingCount > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60" />}
+          <span className={`relative inline-flex size-2 rounded-full ${workingCount > 0 ? 'bg-success' : 'bg-text-muted/50'}`} />
+        </span>
+        <h3 className={zoneTitle}>Active</h3>
+        <ZoneRule />
         {agents.length > 1 && (
           <span className="hidden min-w-0 items-center gap-1 overflow-hidden sm:flex">
             {agents.slice(0, 4).map((group) => <AgentBadge key={group.key} className="min-w-0 shrink" compact name={group.name} />)}
             {agents.length > 4 && <span className="shrink-0 font-mono text-[10px] text-text-muted">+{agents.length - 4}</span>}
           </span>
         )}
+        <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">
+          {workingCount} working{waiting.length > 0 && <span className="text-accent"> · {waiting.length} waiting</span>}
+        </span>
         {seatPages > 1 && (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-card px-0.5 font-mono text-[11px] text-text-muted">
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-card px-0.5 font-mono text-[11px] text-text-muted">
             <button aria-label="Previous agents" className="grid size-6 place-items-center rounded-full hover:bg-surface-hover hover:text-text" onClick={() => setSeatPage((page - 1 + seatPages) % seatPages)} type="button"><ChevronLeft size={13} /></button>
             <span className="tabular-nums">{page + 1} / {seatPages}</span>
             <button aria-label="Next agents" className="grid size-6 place-items-center rounded-full hover:bg-surface-hover hover:text-text" onClick={() => setSeatPage((page + 1) % seatPages)} type="button"><ChevronRight size={13} /></button>
           </span>
         )}
-      </ZoneHeader>
-      <div className={`flex min-w-0 flex-col gap-3 p-3 sm:p-4 ${stacked ? '' : 'min-h-0 flex-1'}`}>
-      {decision}
-      <div ref={stacked ? undefined : agentRegionRef} className={stacked ? 'min-w-0' : 'min-h-0 min-w-0 flex-1'}>
-        {loneAgent ? (
-          <div className="grid h-full content-center justify-items-center">
-            <div className="w-fit min-w-[260px] max-w-[min(400px,100%)]">
-              <AgentCard
-                alignRight={false}
-                compact={compactAgents}
-                editable={canShip}
-                showAssignees={showAssignees}
-                fanOut={fanOutKey === pageAgents[0].key}
-                group={pageAgents[0]}
-                onFanOut={(on) => setFanOutKey(on ? pageAgents[0].key : null)}
-                onOpen={open}
-                onShip={ship}
-              />
+      </header>
+      <div className={`flex min-w-0 flex-col gap-3 ${stacked ? '' : 'min-h-0 flex-1'}`}>
+        {decision}
+        <div ref={stacked ? undefined : agentRegionRef} className={stacked ? 'min-w-0' : 'min-h-0 min-w-0 flex-1'}>
+          {loneAgent ? (
+            <div className="flex h-full items-start justify-start pt-1">
+              <div className="w-fit min-w-[270px] max-w-[min(420px,100%)]">
+                <AgentCard
+                  alignRight={false}
+                  compact={compactAgents}
+                  editable={canShip}
+                  showAssignees={showAssignees}
+                  fanOut={fanOutKey === pageAgents[0].key}
+                  group={pageAgents[0]}
+                  onFanOut={(on) => setFanOutKey(on ? pageAgents[0].key : null)}
+                  onOpen={open}
+                  onShip={ship}
+                />
+              </div>
             </div>
-          </div>
-        ) : pageAgents.length > 0 ? (
-          <div className={`grid content-start items-start gap-2.5 ${stacked ? 'sm:grid-cols-2' : ''}`} style={gridCols ? { gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` } : undefined}>
-            {pageAgents.map((group, index) => (
-              <AgentCard
-                key={group.key}
-                alignRight={gridCols ? index % gridCols === gridCols - 1 && gridCols > 1 : false}
-                compact={compactAgents}
-                editable={canShip}
-                showAssignees={showAssignees}
-                fanOut={fanOutKey === group.key}
-                group={group}
-                onFanOut={(on) => setFanOutKey(on ? group.key : null)}
-                onOpen={open}
-                onShip={ship}
-              />
-            ))}
-          </div>
-        ) : !question && (
-          <div className="grid h-full min-h-24 place-items-center rounded-2xl border-[1.5px] border-dashed border-border px-4 py-6 text-center">
-            <p className="max-w-sm text-sm text-text-muted [overflow-wrap:anywhere]">
-              {filtered ? 'Nothing active matches the filters.' : 'Nothing active right now. Start a card from Next Up or let an agent claim one.'}
-            </p>
-          </div>
-        )}
-      </div>
+          ) : pageAgents.length > 0 ? (
+            <div className={`grid content-start items-start gap-3 ${stacked ? 'sm:grid-cols-2' : ''}`} style={gridCols ? { gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` } : undefined}>
+              {pageAgents.map((group, index) => (
+                <AgentCard
+                  key={group.key}
+                  alignRight={gridCols ? index % gridCols === gridCols - 1 && gridCols > 1 : false}
+                  compact={compactAgents}
+                  editable={canShip}
+                  showAssignees={showAssignees}
+                  fanOut={fanOutKey === group.key}
+                  group={group}
+                  onFanOut={(on) => setFanOutKey(on ? group.key : null)}
+                  onOpen={open}
+                  onShip={ship}
+                />
+              ))}
+            </div>
+          ) : !question && (
+            <div className="grid min-h-24 place-items-center rounded-2xl border-[1.5px] border-dashed border-border/80 px-4 py-6 text-center">
+              <p className="max-w-sm text-sm text-text-muted [overflow-wrap:anywhere]">
+                {filtered ? 'Nothing active matches the filters.' : 'Nothing active right now. Start a card from Next up or let an agent claim one.'}
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   )
@@ -247,12 +246,15 @@ export function Roundtable({
   const heroMore = heroItems.length - heroShown.length
   const heroTab = !hasFrontColumn ? 'backlog' : heroItems.some((item) => item.column.status === 'next') ? 'next' : heroItems[0]?.column.title
   const nextHero = (
-    <section aria-label="Next up" className={`relative flex min-w-0 flex-col ${stacked ? '' : 'min-h-0'}`}>
-      <div className={`relative flex min-w-0 flex-col rounded-3xl border-[2.5px] border-pane-next-edge bg-pane-next ${heroMore > 0 ? 'shadow-deck' : 'shadow-hard'} ${stacked ? '' : 'min-h-0 flex-1'}`}>
-        <ZoneHeader className="rounded-t-[21px] px-3 py-2 sm:px-4" count={heroItems.length} dot="bg-info" title="Next up">
-          {!hasFrontColumn && heroItems.length > 0 && <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-text-muted">from Backlog</span>}
-        </ZoneHeader>
-        <div className={`flex min-w-0 flex-col gap-2.5 p-3 sm:p-4 ${stacked ? '' : 'min-h-0 flex-1'}`}>
+    <section aria-label="Next up" className={`relative flex min-w-0 flex-col gap-3 ${stacked ? '' : 'min-h-0 pr-6'}`}>
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-border/80 pb-2">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />
+        <h3 className={zoneTitle}>Next up</h3>
+        <ZoneRule />
+        {!hasFrontColumn && heroItems.length > 0 && <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-text-muted">Backlog</span>}
+        <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">{heroItems.length}</span>
+      </header>
+      <div className={`flex min-w-0 flex-col gap-2.5 ${stacked ? '' : 'min-h-0 flex-1'}`}>
         <div ref={stacked ? undefined : nextRegionRef} className={stacked ? 'min-w-0' : 'min-h-0 min-w-0 flex-1'}>
           {heroShown.length > 0 ? (
             <ul className="grid min-w-0 content-start gap-2.5">
@@ -261,7 +263,7 @@ export function Roundtable({
               ))}
             </ul>
           ) : (
-            <div className="flex flex-col items-start gap-2 rounded-2xl border-[1.5px] border-dashed border-edge/60 px-3 py-3">
+            <div className="flex flex-col items-start gap-2 rounded-2xl border-[1.5px] border-dashed border-border/80 px-3.5 py-3.5">
               <p className="text-sm text-text-muted">{filtered ? 'No next targets match the filters.' : 'No next targets.'}</p>
               {backlog.length > 0 && hasFrontColumn && (
                 <button className={actionButton} onClick={() => openQueue('backlog')} type="button"><Inbox size={11} /> Pull from Backlog</button>
@@ -270,11 +272,10 @@ export function Roundtable({
           )}
         </div>
         {heroMore > 0 && (
-          <button className="shrink-0 self-stretch rounded-full border-2 border-edge bg-card px-3 py-1 text-xs font-bold text-text-heading transition hover:border-accent" onClick={() => openQueue(heroTab)} type="button">
+          <button className="shrink-0 self-stretch rounded-full border-2 border-edge bg-card px-3 py-1.5 text-xs font-bold text-text-heading shadow-hard-sm transition hover:border-accent" onClick={() => openQueue(heroTab)} type="button">
             +{heroMore} more in {hasFrontColumn ? 'Next Up' : 'Backlog'} ▸
           </button>
         )}
-        </div>
       </div>
     </section>
   )
@@ -344,7 +345,12 @@ export function Roundtable({
     minHeight: dense ? undefined : `min(268px, calc(100% - ${reserve}))`,
   }
   const stage = (
-    <div className="grid shrink-0 grid-cols-[minmax(0,31fr)_minmax(0,69fr)] grid-rows-[minmax(0,1fr)] gap-3.5 transition-[width,height] duration-200" style={stageStyle}>
+    <div
+      className={`grid shrink-0 grid-cols-[minmax(0,33fr)_minmax(0,67fr)] grid-rows-[minmax(0,1fr)] divide-x divide-border/80 transition-[width,height] duration-200 ${
+        flank ? 'border-x border-border/80 px-6' : ''
+      }`}
+      style={stageStyle}
+    >
       {nextHero}
       {activeHero}
     </div>
@@ -352,7 +358,7 @@ export function Roundtable({
 
   if (flank) {
     return (
-      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 items-center justify-center gap-3.5 px-4">
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-1 items-center justify-center gap-6 px-6">
         {backlogDeck(false)}
         {stage}
         {shippedDeck(false)}
@@ -589,11 +595,14 @@ function Deck({ label, count, sub, icon, row, onOpen }: { label: string; count: 
     )
   }
   return (
-    <button aria-label={`${label}: ${count}`} className="group w-[104px] shrink-0" onClick={onOpen} type="button">
-      <span className={`flex flex-col items-center gap-1 px-2 py-4 text-center ${tile}`}>
-        <span className="flex items-center gap-1 font-display text-[11px] font-extrabold uppercase tracking-[0.08em] text-text-heading">{icon}{label}</span>
+    <button aria-label={`${label}: ${count}`} className="group flex w-[92px] shrink-0 flex-col items-center gap-2" onClick={onOpen} type="button">
+      <span className="flex items-center gap-1.5 font-display text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-text-muted transition group-hover:text-text-heading">
+        {icon}
+        {label}
+      </span>
+      <span className={`flex size-[88px] flex-col items-center justify-center gap-0.5 text-center ${tile}`}>
         <span className="font-display text-4xl font-extrabold leading-none tabular-nums text-text-heading">{count}</span>
-        <span className="max-w-full truncate text-[11px] text-text-muted">{sub}</span>
+        <span className="max-w-full truncate font-mono text-[10px] text-text-muted">{sub}</span>
       </span>
     </button>
   )

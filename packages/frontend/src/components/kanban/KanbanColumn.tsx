@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Pencil, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { KanbanBoard, KanbanCard as Card, KanbanColumn as Column, KanbanColumnStatus } from '../../lib/api'
 import { setDragPreview } from '../../lib/dragPreview'
@@ -8,7 +8,7 @@ import { Button } from '../ui/Button'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
 import { SelectMenu } from '../ui/SelectMenu'
-import { zoneBand, zoneCount, ZoneRule, zoneTitle } from '../ui/ZoneHeader'
+import { ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 import { KanbanCard } from './KanbanCard'
 
 export function KanbanColumn({
@@ -42,8 +42,6 @@ export function KanbanColumn({
   onUpdateComment: (commentId: string, body: string) => Promise<void>
   onDeleteComment: (commentId: string) => Promise<void>
 }) {
-  const [addingCard, setAddingCard] = useState(false)
-  const [newCardTitle, setNewCardTitle] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState(column.title)
   const [metaEditing, setMetaEditing] = useState(false)
@@ -63,17 +61,6 @@ export function KanbanColumn({
       setMetaStatus(column.status)
     }
   }, [column.icon, column.status, column.title, metaEditing, renaming])
-
-  const addCard = () => {
-    if (!editable) return
-    const title = newCardTitle.trim()
-    if (!title) return
-    const next = structuredClone(board)
-    next.columns[columnIndex].cards.push({ title, assignees: [], labels: [] })
-    onUpdate(next)
-    setAddingCard(false)
-    setNewCardTitle('')
-  }
 
   const saveRename = () => {
     if (!editable) return
@@ -137,7 +124,7 @@ export function KanbanColumn({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl border-[2.5px] font-sans text-text border-pane-next-edge bg-pane-next p-3 shadow-hard transition ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'ring-2 ring-accent/60' : ''}`}
+      className={`relative flex flex-col px-1 py-1 font-sans text-text transition sm:px-5 ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'rounded-2xl ring-2 ring-accent/60' : ''}`}
       draggable={editable}
       ref={columnRef}
       onDragEnd={endColumnDrag}
@@ -178,7 +165,7 @@ export function KanbanColumn({
           </span>
         </div>
       )}
-      <div className={`-mx-3 -mt-3 mb-3 ${zoneBand} px-4 py-2.5`}>
+      <div className="mb-3 flex min-w-0 shrink-0 items-center gap-2 border-b border-border/80 pb-2">
         {editable && renaming ? (
           <form
             className="min-w-0 flex-1"
@@ -201,7 +188,7 @@ export function KanbanColumn({
               <span className="min-w-0 truncate">{column.title}</span>
             </h3>
             <ZoneRule />
-            <span className={zoneCount}>{cardsToRender.length}</span>
+            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">{cardsToRender.length}</span>
           </>
         )}
         {editable && (
@@ -316,39 +303,6 @@ export function KanbanColumn({
           </button>
         )}
       </div>
-      {editable && (
-        <div className={`-mx-3 -mb-3 mt-4 border-t border-border bg-card ${addingCard ? 'p-3' : ''}`}>
-          {addingCard ? (
-            <form
-              className="grid gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                addCard()
-              }}
-            >
-              <input
-                autoFocus
-                className="w-full rounded-xl border-2 border-edge bg-input px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
-                value={newCardTitle}
-                onChange={(event) => setNewCardTitle(event.target.value)}
-                placeholder="Task title"
-              />
-              <div className="flex justify-end gap-2">
-                <Button onClick={() => { setAddingCard(false); setNewCardTitle('') }} type="button">Cancel</Button>
-                <Button type="submit" variant="primary">Add task</Button>
-              </div>
-            </form>
-          ) : (
-            <button
-              className="flex w-full items-center gap-2 px-4 py-2.5 text-left font-mono text-xs font-semibold text-text-muted transition hover:bg-accent-soft hover:text-text"
-              onClick={() => setAddingCard(true)}
-              type="button"
-            >
-              <Plus size={14} /> Add task
-            </button>
-          )}
-        </div>
-      )}
     </div>
   )
 }

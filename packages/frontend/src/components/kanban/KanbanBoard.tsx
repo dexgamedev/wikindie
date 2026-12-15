@@ -1,9 +1,9 @@
-import { Archive, Bot, Check, ChevronDown, Columns3, Filter, MoreVertical, Plus, Settings, Table2 } from 'lucide-react'
+import { Archive, Bot, ChevronDown, Columns3, Filter, MoreVertical, Plus, Settings, Table2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useZoomOutToMap } from '../../hooks/useZoomOutToMap'
 import { api, type CardPriority, type CardType, type KanbanBoard as Board, type KanbanCard as Card, type PageBundle, type TaskIdSettings } from '../../lib/api'
-import { cardTypeLabel, cardTypeOptions } from '../../lib/cardType'
+import { cardTypeLabel } from '../../lib/cardType'
 import { createKanbanColumn, getActiveColumnReorderSource, hasColumnDragPayload, isDoneColumn, sortBoardByPriority } from '../../lib/kanban'
 import { pageNameFromPath } from '../../lib/paths'
 import { priorityColor, priorityRank } from '../../lib/priority'
@@ -11,13 +11,12 @@ import { canWrite, useAuthStore, useGuestMode, useTaskFiltersStore } from '../..
 import { compileSearchRegex, defaultTaskFilters, hasAppliedFilters, matchesKanbanCardFilters, type TaskFilterValues } from '../../lib/taskFilters'
 import { RailButton, RailMenu, RailMenuItem, railMenuDivider, RailSlot } from '../layout/LeftRail'
 import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
-import { AssigneeStack, UserIconBadge } from '../ui/AssigneeBadges'
+import { AssigneeStack } from '../ui/AssigneeBadges'
 import { Button } from '../ui/Button'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
-import { SelectMenu } from '../ui/SelectMenu'
-import { ZoneHeader } from '../ui/ZoneHeader'
+import { ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 import { BoardFilterBar, useActiveFilterCount } from './BoardFilters'
 import { CaptureSlip, emptyCapture, type CaptureDraft } from './CaptureSlip'
 import { KanbanCardDialog } from './KanbanCardDialog'
@@ -568,9 +567,9 @@ export function KanbanBoard({
           />
         </div>
       ) : viewMode === 'board' ? (
-        <div className="workspace-scroll min-h-0 flex-1 overflow-x-auto overflow-y-visible px-1.5 pb-3">
+        <div className="workspace-scroll min-h-0 flex-1 overflow-x-auto overflow-y-visible px-2 pb-4 pt-2">
           {/* Auto margins centre the columns while they fit and drop to zero once they overflow, so the first column stays reachable. */}
-          <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:mx-auto sm:w-max sm:grid-flow-col sm:auto-cols-[280px] sm:grid-cols-none sm:gap-4">
+          <div className="grid min-w-0 grid-cols-1 items-stretch gap-5 sm:mx-auto sm:w-max sm:grid-flow-col sm:auto-cols-[308px] sm:grid-cols-none sm:gap-0 sm:divide-x sm:divide-border/80 sm:border-x sm:border-border/80">
             {visibleColumns.map(({ column, columnIndex, cards }) => (
               <KanbanColumn
                 key={`${column.id}-${columnIndex}`}
@@ -593,7 +592,7 @@ export function KanbanBoard({
           </div>
         </div>
       ) : (
-        <KanbanTableView board={board} editable={mayWrite} visibleColumns={visibleColumns} showAssignees={showAssignees} users={users} onOpenCard={setActiveCard} onUpdate={update} />
+        <KanbanTableView visibleColumns={visibleColumns} showAssignees={showAssignees} onOpenCard={setActiveCard} />
       )}
       {shownCardCount === 0 && viewMode !== 'agentic' && (
         <div className="mt-5 mx-auto w-full max-w-6xl rounded-2xl border-2 border-dashed border-edge bg-card p-6 text-center text-sm text-text-muted">
@@ -688,21 +687,13 @@ const tableHead = 'px-3 py-1.5 font-bold'
 const tableCell = 'hidden px-3 py-2 align-middle md:table-cell'
 
 function KanbanTableView({
-  board,
-  editable,
   visibleColumns,
   showAssignees,
-  users,
   onOpenCard,
-  onUpdate,
 }: {
-  board: Board
-  editable: boolean
   visibleColumns: Array<{ column: Board['columns'][number]; columnIndex: number; cards: Array<{ card: Card; cardIndex: number }> }>
   showAssignees: boolean
-  users: string[]
   onOpenCard: (target: { columnIndex: number; cardIndex: number }) => void
-  onUpdate: (board: Board) => void
 }) {
   const [doneOpen, setDoneOpen] = useState<boolean | null>(null)
   const groups = useMemo(
@@ -712,56 +703,27 @@ function KanbanTableView({
       .sort((a, b) => workflowRank(a.column) - workflowRank(b.column)),
     [visibleColumns],
   )
-  const defaultColumnIndex = Math.max(0, board.columns.findIndex((column) => column.status === 'backlog'))
-  const [adding, setAdding] = useState(false)
-  const [newTaskTitle, setNewTaskTitle] = useState('')
-  const [newTaskColumn, setNewTaskColumn] = useState(defaultColumnIndex)
-  const [newTaskType, setNewTaskType] = useState<CardType>('task')
-  const [newTaskPriority, setNewTaskPriority] = useState<CardPriority | undefined>()
-  const [newTaskAssignees, setNewTaskAssignees] = useState<string[]>([])
-
-  const addTask = () => {
-    if (!editable) return
-    const title = newTaskTitle.trim()
-    if (!title || !board.columns[newTaskColumn]) return
-    const next = structuredClone(board)
-    next.columns[newTaskColumn].cards.push({ title, type: newTaskType, priority: newTaskPriority, assignees: newTaskAssignees, labels: [] })
-    onUpdate(next)
-    setNewTaskTitle('')
-    setNewTaskType('task')
-    setNewTaskPriority(undefined)
-    setNewTaskAssignees([])
-    setAdding(false)
-  }
-
-  const resetAddTask = () => {
-    setAdding(false)
-    setNewTaskTitle('')
-    setNewTaskColumn(defaultColumnIndex)
-    setNewTaskType('task')
-    setNewTaskPriority(undefined)
-    setNewTaskAssignees([])
-  }
-
-  const toggleNewAssignee = (username: string) => {
-    setNewTaskAssignees((current) => current.includes(username) ? current.filter((name) => name !== username) : [...current, username])
-  }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 pb-2 pr-1">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-4 pr-1 pt-2">
       {groups.map(({ column, columnIndex, cards }) => {
         const rank = workflowRank(column)
         const open = rank !== 3 || (doneOpen ?? cards.length <= doneOpenLimit)
         return (
-          <section key={`${column.id}-${columnIndex}`} aria-label={column.title} className="overflow-hidden rounded-2xl border-2 border-edge bg-card shadow-hard">
-            <ZoneHeader className={`px-4 py-2 ${open ? '' : 'border-b-0'}`} count={cards.length} dot={groupDots[rank]} title={column.title}>
+          <section key={`${column.id}-${columnIndex}`} aria-label={column.title} className="flex flex-col gap-2.5">
+            <header className="flex shrink-0 items-center gap-2.5 border-b border-border/80 pb-2">
+              <span aria-hidden className={`size-2 shrink-0 rounded-full ${groupDots[rank]}`} />
+              <h3 className={zoneTitle}>{column.title}</h3>
+              <ZoneRule />
+              <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">{cards.length}</span>
               {rank === 3 && (
-                <button aria-expanded={open} className={`${pillToggle(false)} border-[1.5px] border-header-rule bg-card font-mono text-[11px]`} onClick={() => setDoneOpen(!open)} type="button">
+                <button aria-expanded={open} className={`${pillToggle(false)} border-[1.5px] border-edge bg-card font-mono text-[11px]`} onClick={() => setDoneOpen(!open)} type="button">
                   <ChevronDown className={`transition ${open ? 'rotate-180' : ''}`} size={12} /> {open ? 'Hide' : 'Show'}
                 </button>
               )}
-            </ZoneHeader>
+            </header>
             {open && (
+              <div className="overflow-hidden rounded-2xl border-2 border-edge bg-card shadow-hard">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead className="hidden border-b border-border font-mono text-[10px] uppercase tracking-wider text-text-muted md:table-header-group">
                   <tr>
@@ -808,111 +770,11 @@ function KanbanTableView({
                   })}
                 </tbody>
               </table>
+              </div>
             )}
           </section>
         )
       })}
-      {editable && (
-        <div className={`overflow-hidden rounded-2xl border-2 bg-card ${adding ? 'border-edge p-3 shadow-hard' : 'border-dashed border-edge'}`}>
-          {adding ? (
-            <form
-              className="grid gap-3"
-              onSubmit={(event) => {
-                event.preventDefault()
-                addTask()
-              }}
-            >
-              <label className="grid gap-1.5 text-sm font-medium text-text">
-                Title
-                <input
-                  autoFocus
-                  className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-normal text-text outline-none transition focus:border-accent"
-                  onChange={(event) => setNewTaskTitle(event.target.value)}
-                  placeholder="Task title"
-                  value={newTaskTitle}
-                />
-              </label>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="grid gap-1.5 text-sm font-medium text-text">
-                  <span>Column</span>
-                  <SelectMenu
-                    ariaLabel="Column"
-                    buttonClassName="w-full rounded-xl py-2 font-normal"
-                    onChange={(value) => setNewTaskColumn(Number(value))}
-                    options={board.columns.map((column, index) => ({ value: String(index), label: column.title }))}
-                    value={String(newTaskColumn)}
-                  />
-                </div>
-                <div className="grid gap-1.5 text-sm font-medium text-text">
-                  Type
-                  <div className="flex rounded-full border border-border bg-card p-0.5">
-                    {cardTypeOptions.map((option) => (
-                      <button
-                        key={option.value}
-                        className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-sm font-normal transition ${newTaskType === option.value ? 'bg-accent/15 text-text' : 'text-text-muted hover:text-text'}`}
-                        onClick={() => setNewTaskType(option.value)}
-                        type="button"
-                      >
-                        <CardTypeIcon className="size-4" type={option.value} />
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid gap-1.5 text-sm font-medium text-text">
-                  <span>Priority</span>
-                  <SelectMenu
-                    ariaLabel="Priority"
-                    buttonClassName="w-full rounded-xl py-2 font-normal"
-                    onChange={(value) => setNewTaskPriority(value === 'none' ? undefined : value as CardPriority)}
-                    options={[
-                      { value: 'none', label: 'No priority', dotClass: priorityColor(undefined) },
-                      { value: 'high', label: 'High', dotClass: priorityColor('high') },
-                      { value: 'medium', label: 'Medium', dotClass: priorityColor('medium') },
-                      { value: 'low', label: 'Low', dotClass: priorityColor('low') },
-                    ]}
-                    value={newTaskPriority ?? 'none'}
-                  />
-                </div>
-              </div>
-              {showAssignees && users.length > 0 && (
-                <div className="grid gap-1.5 text-sm font-medium text-text">
-                  Assignees
-                  <div className="flex flex-wrap gap-1.5">
-                    {users.map((username) => {
-                      const selected = newTaskAssignees.includes(username)
-                      return (
-                        <button
-                          key={username}
-                          className={`flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-normal transition ${selected ? 'border-accent bg-accent/15 text-text' : 'border-border text-text-muted hover:border-accent hover:text-text'}`}
-                          onClick={() => toggleNewAssignee(username)}
-                          type="button"
-                        >
-                          <UserIconBadge username={username} className="size-5" />
-                          <span>{username}</span>
-                          {selected && <Check size={12} className="text-accent" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              <div className="flex justify-end gap-2">
-                <Button onClick={resetAddTask} type="button">Cancel</Button>
-                <Button type="submit" variant="primary">Add task</Button>
-              </div>
-            </form>
-          ) : (
-            <button
-              className="flex w-full items-center gap-2 px-4 py-2 text-left font-mono text-xs font-semibold text-text-muted transition hover:bg-accent-soft hover:text-text"
-              onClick={() => { setNewTaskColumn(defaultColumnIndex); setAdding(true) }}
-              type="button"
-            >
-              <Plus size={14} /> Add task
-            </button>
-          )}
-        </div>
-      )}
     </div>
   )
 }

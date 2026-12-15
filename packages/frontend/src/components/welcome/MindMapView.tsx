@@ -900,13 +900,6 @@ export function MindMapView({
               </button>
             </Fragment>
           ))}
-          <button
-            className="ml-1 rounded-full border border-edge bg-card px-2 py-0.5 text-[11px] font-semibold text-text-heading hover:border-accent"
-            onClick={() => openFullNode(focusNode.path)}
-            type="button"
-          >
-            Open page
-          </button>
         </nav>
       )}
 
