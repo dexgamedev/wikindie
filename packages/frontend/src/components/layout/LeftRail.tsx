@@ -2,13 +2,13 @@ import { Activity, ChevronDown, FilePlus2, FolderTree, Moon, Network, Pin, Searc
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import logoUrl from '../../assets/wikindie_logo.png'
 import { useDismiss } from '../../hooks/useDismiss'
 import { useTheme } from '../../hooks/useTheme'
 import type { TaskInfo, TreeNode } from '../../lib/api'
 import { breadcrumbsFromPath, findTreeNode, flattenTree, pageUrl } from '../../lib/paths'
 import { canWrite, useAuthStore, useFilesStore, usePinnedPagesStore } from '../../lib/store'
 import { PageIcon } from '../ui/PageIcon'
+import { WikindieLogo } from '../ui/WikindieLogo'
 import { AccountMenu } from './AccountMenu'
 import { NewPageForm } from './SearchOverlay'
 
@@ -373,7 +373,7 @@ export function LeftRail({ attentionItems, briefingOpen, pagePath, treeOpen, sea
       className="relative z-30 flex flex-col items-center gap-1.5 border-r-[1.5px] border-border bg-panel py-3 max-[899px]:fixed max-[899px]:inset-x-3 max-[899px]:bottom-[max(10px,env(safe-area-inset-bottom))] max-[899px]:flex-row max-[899px]:justify-around max-[899px]:gap-0.5 max-[899px]:overflow-x-auto max-[899px]:rounded-2xl max-[899px]:border-[1.5px] max-[899px]:border-chrome-edge max-[899px]:bg-chrome max-[899px]:p-1.5 max-[899px]:backdrop-blur-md max-[899px]:[scrollbar-width:none]"
     >
       <Link aria-label="Atlas home" className="mb-1.5 grid size-9 shrink-0 place-items-center transition-transform duration-300 hover:-rotate-6 hover:scale-105 max-[899px]:hidden" title="Wikindie Atlas" to="/">
-        <img alt="" className="size-9 object-contain" src={logoUrl} />
+        <WikindieLogo className="size-9" />
       </Link>
 
       <RailButton active={onAtlas} icon={<Network size={18} />} label="Atlas" onClick={() => navigate('/')} />
