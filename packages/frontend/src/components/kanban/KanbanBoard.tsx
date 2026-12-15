@@ -568,7 +568,7 @@ export function KanbanBoard({
           />
         </div>
       ) : viewMode === 'board' ? (
-        <div className="workspace-scroll min-h-0 flex-1 overflow-x-auto overflow-y-visible px-2 pb-4 pt-2">
+        <div className="workspace-scroll w-full shrink-0 overflow-x-auto px-2 pb-4 pt-2">
           {/* Auto margins centre the columns while they fit and drop to zero once they overflow, so the first column stays reachable. */}
           <div className="grid min-w-0 grid-cols-1 items-stretch gap-5 sm:mx-auto sm:w-max sm:grid-flow-col sm:auto-cols-[308px] sm:grid-cols-none sm:gap-0 sm:divide-x sm:divide-border/80 sm:border-x sm:border-border/80">
             {visibleColumns.map(({ column, columnIndex, cards }) => (

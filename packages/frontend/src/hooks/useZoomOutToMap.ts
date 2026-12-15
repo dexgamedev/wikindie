@@ -3,12 +3,31 @@ import { useNavigate } from 'react-router-dom'
 import { atlasUrl } from '../lib/paths'
 import { useRuntimeConfigStore } from '../lib/store'
 
+function canScrollDown(el: HTMLElement | null | undefined) {
+  if (!el) return false
+  if (el.scrollHeight <= el.clientHeight + 4) return false
+  const overflowY = window.getComputedStyle(el).overflowY
+  if (overflowY !== 'auto' && overflowY !== 'scroll' && overflowY !== 'overlay') return false
+  return el.scrollTop + el.clientHeight < el.scrollHeight - 4
+}
+
+function hasScrollableDownward(target: EventTarget | null, boundary: HTMLElement, fallback?: HTMLElement | null) {
+  let node = target instanceof HTMLElement ? target : null
+  while (node) {
+    if (canScrollDown(node)) return true
+    if (node === boundary) break
+    node = node.parentElement
+  }
+  return canScrollDown(fallback)
+}
+
 /**
  * Zooms back out to the Mind Map from an open Page or Board on mouse-wheel-down
  * (matching the Mind Map's own zoom-out wheel direction):
- * - On zero-scroll views (like the Page Section Grid), plain wheel-down exits immediately.
- * - On scrollable views (Document mode / tall Boards), Ctrl/Cmd+wheel-down OR continuing
- *   to wheel down once already at the bottom exits smoothly so you can never get trapped.
+ * - On zero-scroll views, plain wheel-down exits immediately.
+ * - On scrollable views (Document mode, tall Kanban columns, Table, long notes),
+ *   Ctrl/Cmd+wheel-down OR continuing to wheel down once scrolled to the bottom
+ *   exits smoothly so you can scroll every page to the end without getting trapped.
  */
 export function useZoomOutToMap({
   containerRef,
@@ -60,12 +79,15 @@ export function useZoomOutToMap({
         return
       }
 
-      const scroller = scrollContainerRef?.current
-      const canScroll = Boolean(scroller && scroller.scrollHeight > scroller.clientHeight + 4)
-      const atBottom = !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4
       const pinchOrMod = event.ctrlKey || event.metaKey
 
-      if (canScroll && !pinchOrMod && !atBottom) return
+      if (!pinchOrMod && hasScrollableDownward(event.target, el, scrollContainerRef?.current)) {
+        if (accumRef.current > 0) {
+          accumRef.current = 0
+          setProgress(0)
+        }
+        return
+      }
 
       event.preventDefault()
       accumRef.current = Math.min(threshold, accumRef.current + Math.min(120, deltaY))
