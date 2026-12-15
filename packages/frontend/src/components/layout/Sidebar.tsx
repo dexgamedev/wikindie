@@ -1,19 +1,29 @@
-import { FolderTree, Github, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api } from '../../lib/api'
+import { FolderTree, Github, Pin, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { api, type TreeNode } from '../../lib/api'
 import { getPageDragPayload, hasPageDragPayload } from '../../lib/pageDrag'
-import { pageUrl } from '../../lib/paths'
-import { canWrite, useAuthStore, useFilesStore } from '../../lib/store'
+import { findTreeNode, pagePathFromLocation, pageUrl } from '../../lib/paths'
+import { canWrite, useAuthStore, useFilesStore, usePinnedPagesStore } from '../../lib/store'
 import { appVersion, githubUrl } from '../../lib/version'
+import { PageIcon } from '../ui/PageIcon'
 import { TreeItem } from './TreeItem'
 
 /** Slide-out tree drawer: the escape hatch for drag reorder, nesting, and bulk tree browsing. */
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const tree = useFilesStore((state) => state.tree)
   const setTree = useFilesStore((state) => state.setTree)
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const unpin = usePinnedPagesStore((state) => state.unpin)
+  const remapPath = usePinnedPagesStore((state) => state.remapPath)
   const role = useAuthStore((state) => state.role)
+  const location = useLocation()
   const navigate = useNavigate()
+  const activePath = pagePathFromLocation(location.pathname)
+  const pinnedNodes = useMemo(
+    () => pinnedPaths.map((path) => findTreeNode(tree, path)).filter((node): node is TreeNode => Boolean(node)),
+    [pinnedPaths, tree],
+  )
   const mayWrite = canWrite(role)
   const [pageDragActive, setPageDragActive] = useState(false)
   const [rootDragOver, setRootDragOver] = useState(false)
@@ -44,6 +54,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
     const newPath = payload.path.split('/').pop() ?? payload.path
     if (newPath === payload.path) return
     await api.movePage(payload.path, newPath)
+    remapPath(payload.path, newPath)
     await refreshTree()
     navigate(pageUrl(newPath))
   }
@@ -63,6 +74,40 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             <X size={16} />
           </button>
         </div>
+
+        {pinnedNodes.length > 0 && (
+          <div className="mx-3 mb-2 rounded-2xl border-[1.5px] border-border bg-surface/60 p-2">
+            <div className="mb-1 flex items-center gap-1.5 px-1.5 font-display text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-text-muted">
+              <Pin size={11} className="text-accent" /> Quick access
+            </div>
+            <ul className="flex flex-col gap-0.5">
+              {pinnedNodes.map((node) => {
+                const active = activePath === node.path
+                return (
+                  <li key={node.path} className={`group flex items-center rounded-xl pr-1 transition ${active ? 'bg-accent/15' : 'hover:bg-surface-hover'}`}>
+                    <Link
+                      className={`flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-xs ${active ? 'font-semibold text-text-heading' : 'text-text'}`}
+                      onClick={onClose}
+                      to={pageUrl(node.path)}
+                    >
+                      <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="shrink-0 text-sm" />
+                      <span className="truncate">{node.title}</span>
+                    </Link>
+                    <button
+                      aria-label={`Unpin ${node.title}`}
+                      className="grid size-6 shrink-0 place-items-center rounded-lg text-text-muted opacity-0 transition hover:bg-danger/15 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                      onClick={() => unpin(node.path)}
+                      title={`Unpin ${node.title}`}
+                      type="button"
+                    >
+                      <X size={12} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
 
         <nav
           className={`workspace-scroll mx-2 min-h-0 flex-1 overflow-auto rounded-2xl px-1 py-1 ${rootDragOver ? 'bg-accent/10 ring-1 ring-accent' : ''}`}

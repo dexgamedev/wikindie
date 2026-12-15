@@ -1,13 +1,13 @@
-import { BellRing, ChevronDown, FilePlus2, FolderTree, Moon, Network, Search, Sun } from 'lucide-react'
+import { BellRing, ChevronDown, FilePlus2, FolderTree, Moon, Network, Pin, Search, Sun, X } from 'lucide-react'
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import logoUrl from '../../assets/wikindie_logo.png'
 import { useDismiss } from '../../hooks/useDismiss'
 import { useTheme } from '../../hooks/useTheme'
-import type { TaskInfo } from '../../lib/api'
+import type { TaskInfo, TreeNode } from '../../lib/api'
 import { breadcrumbsFromPath, findTreeNode, flattenTree, pageUrl } from '../../lib/paths'
-import { canWrite, useAuthStore, useFilesStore } from '../../lib/store'
+import { canWrite, useAuthStore, useFilesStore, usePinnedPagesStore } from '../../lib/store'
 import { PageIcon } from '../ui/PageIcon'
 import { AccountMenu } from './AccountMenu'
 import { NeedsYouList } from './NeedsYouBanner'
@@ -228,6 +228,119 @@ function ThemeButton() {
   )
 }
 
+const maxDirectPins = 5
+
+function QuickAccessList({
+  nodes,
+  activePath,
+  onPick,
+  onUnpin,
+}: {
+  nodes: TreeNode[]
+  activePath: string
+  onPick: (path: string) => void
+  onUnpin: (path: string) => void
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-1 font-display text-[11px] font-extrabold uppercase tracking-[0.08em] text-text-muted">
+        <Pin size={12} className="text-accent" /> Quick access
+      </div>
+      {nodes.map((node) => {
+        const active = activePath === node.path
+        return (
+          <div
+            key={node.path}
+            className={`group flex items-center gap-1 rounded-xl pr-1 transition ${active ? 'bg-accent-soft' : 'hover:bg-surface-hover'}`}
+          >
+            <button
+              className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left text-xs font-medium text-text"
+              onClick={() => onPick(node.path)}
+              type="button"
+            >
+              <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="shrink-0 text-sm" />
+              <span className={`min-w-0 truncate ${active ? 'font-semibold text-text-heading' : ''}`}>{node.title}</span>
+              {node.type === 'board' && (
+                <span className="ml-auto shrink-0 rounded-full border border-success/40 bg-note-sage px-1.5 py-px font-mono text-[9px] font-bold uppercase text-on-sage">
+                  Board
+                </span>
+              )}
+            </button>
+            <button
+              aria-label={`Unpin ${node.title}`}
+              className="grid size-6 shrink-0 place-items-center rounded-lg text-text-muted opacity-60 transition hover:bg-danger/15 hover:text-danger hover:opacity-100"
+              onClick={() => onUnpin(node.path)}
+              title={`Unpin ${node.title}`}
+              type="button"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function PinnedRailButton({
+  node,
+  active,
+  waiting,
+  onOpen,
+  onUnpin,
+}: {
+  node: TreeNode
+  active: boolean
+  waiting: number
+  onOpen: () => void
+  onUnpin: () => void
+}) {
+  return (
+    <div className="group/pin relative max-[899px]:hidden">
+      <button
+        aria-current={active ? 'page' : undefined}
+        aria-label={`Quick access: ${node.title}`}
+        className={`relative grid size-[38px] shrink-0 place-items-center rounded-[10px] border-[1.5px] transition ${
+          active
+            ? 'border-edge bg-surface-hover text-text-heading before:absolute before:-left-[10px] before:top-2 before:bottom-2 before:w-[3.5px] before:rounded-r before:bg-accent'
+            : node.type === 'board'
+              ? 'border-note-sage-edge/60 bg-note-sage/60 text-text-heading hover:border-accent hover:bg-note-sage'
+              : 'border-transparent bg-surface/70 text-text-heading hover:border-edge hover:bg-surface-hover'
+        }`}
+        onClick={onOpen}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          onUnpin()
+        }}
+        type="button"
+      >
+        <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="text-[17px]" />
+        {waiting > 0 && (
+          <span className="pointer-events-none absolute -right-1.5 -top-1.5 grid h-[17px] min-w-[17px] place-items-center rounded-full border-2 border-panel bg-accent-warm px-1 font-mono text-[9.5px] font-bold leading-none text-accent-foreground group-hover/pin:opacity-0">
+            {waiting}
+          </span>
+        )}
+      </button>
+      <button
+        aria-label={`Unpin ${node.title}`}
+        className="absolute -right-1.5 -top-1.5 z-10 grid size-[18px] place-items-center rounded-full border border-edge bg-card text-text-muted opacity-0 shadow-hard-sm transition hover:border-danger hover:bg-danger hover:text-destructive-foreground focus-visible:opacity-100 group-hover/pin:opacity-100"
+        onClick={(event) => {
+          event.stopPropagation()
+          onUnpin()
+        }}
+        title={`Unpin ${node.title}`}
+        type="button"
+      >
+        <X size={10} strokeWidth={3} />
+      </button>
+      <span className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-text px-2 py-1 text-[11.5px] font-semibold leading-none text-content opacity-0 shadow-hard-sm transition-opacity group-hover/pin:opacity-100">
+        <Pin size={10} className="shrink-0 opacity-75" />
+        {node.title}
+      </span>
+    </div>
+  )
+}
+
 export function LeftRail({ attentionItems, pagePath, treeOpen, searchOpen, onToggleTree, onOpenSearch, slotRef }: {
   attentionItems: TaskInfo[]
   pagePath: string
@@ -240,9 +353,18 @@ export function LeftRail({ attentionItems, pagePath, treeOpen, searchOpen, onTog
   const navigate = useNavigate()
   const location = useLocation()
   const tree = useFilesStore((state) => state.tree)
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const unpin = usePinnedPagesStore((state) => state.unpin)
   const mayWrite = canWrite(useAuthStore((state) => state.role))
   const onBoard = pagePath ? findTreeNode(tree, pagePath)?.type === 'board' : false
   const onAtlas = location.pathname === '/'
+
+  const pinnedNodes = useMemo(
+    () => pinnedPaths.map((path) => findTreeNode(tree, path)).filter((node): node is TreeNode => Boolean(node)),
+    [pinnedPaths, tree],
+  )
+  const directPins = pinnedNodes.slice(0, maxDirectPins)
+  const overflowPins = pinnedNodes.slice(maxDirectPins)
 
   return (
     <nav
@@ -267,6 +389,68 @@ export function LeftRail({ attentionItems, pagePath, treeOpen, searchOpen, onTog
         </RailMenu>
       )}
 
+      {pinnedNodes.length > 0 && (
+        <>
+          <span aria-hidden className="my-1 h-px w-6 shrink-0 bg-border max-[899px]:hidden" />
+          <div aria-label="Quick access" className="flex flex-col items-center gap-1.5 max-[899px]:hidden" role="group">
+            {directPins.map((node) => {
+              const waiting = attentionItems.filter((task) => task.boardPath === node.path || task.boardPath.startsWith(`${node.path}/`)).length
+              return (
+                <PinnedRailButton
+                  key={node.path}
+                  active={pagePath === node.path}
+                  node={node}
+                  onOpen={() => navigate(pageUrl(node.path))}
+                  onUnpin={() => unpin(node.path)}
+                  waiting={waiting}
+                />
+              )
+            })}
+            {overflowPins.length > 0 && (
+              <RailMenu
+                badge={`+${overflowPins.length}`}
+                icon={<Pin size={16} className="text-accent" />}
+                label="All quick access"
+                only="desktop"
+                popoverClassName="w-[260px]"
+              >
+                {(close) => (
+                  <QuickAccessList
+                    activePath={pagePath}
+                    nodes={pinnedNodes}
+                    onPick={(path) => {
+                      close()
+                      navigate(pageUrl(path))
+                    }}
+                    onUnpin={unpin}
+                  />
+                )}
+              </RailMenu>
+            )}
+          </div>
+          <RailMenu
+            badge={pinnedNodes.length}
+            icon={<Pin size={17} className="text-accent" />}
+            label="Quick access"
+            only="mobile"
+            popoverClassName="w-[280px]"
+            short="Pins"
+          >
+            {(close) => (
+              <QuickAccessList
+                activePath={pagePath}
+                nodes={pinnedNodes}
+                onPick={(path) => {
+                  close()
+                  navigate(pageUrl(path))
+                }}
+                onUnpin={unpin}
+              />
+            )}
+          </RailMenu>
+        </>
+      )}
+
       {pagePath && <span aria-hidden className="my-1 h-px w-6 shrink-0 bg-border max-[899px]:hidden" />}
       <div ref={slotRef} className="contents" />
 
@@ -281,6 +465,8 @@ export function LeftRail({ attentionItems, pagePath, treeOpen, searchOpen, onTog
 
 export function ContextPill({ pagePath, onOpenTree }: { pagePath: string; onOpenTree: () => void }) {
   const tree = useFilesStore((state) => state.tree)
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const togglePin = usePinnedPagesStore((state) => state.togglePin)
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false))
@@ -303,12 +489,27 @@ export function ContextPill({ pagePath, onOpenTree }: { pagePath: string; onOpen
 
   const current = crumbs[crumbs.length - 1]
   const ancestors = crumbs.slice(0, -1)
+  const isPinned = pinnedPaths.includes(pagePath)
   return (
-    <div ref={ref} className="absolute left-4 top-3.5 z-20">
+    <div ref={ref} className="group/crumb absolute left-4 top-3.5 z-20 flex items-center gap-1.5">
       <button aria-expanded={open} className={`${pill} transition hover:border-accent`} onClick={() => setOpen((value) => !value)} type="button">
         <PageIcon icon={current?.node?.icon} fallback={current?.node?.type === 'board' ? 'board' : 'page'} className="shrink-0" />
         <span className="min-w-0 truncate font-display font-bold text-text-heading">{current?.node?.title ?? current?.label}</span>
         <ChevronDown size={14} className={`shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      <button
+        aria-label={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
+        aria-pressed={isPinned}
+        className={`grid size-9 shrink-0 place-items-center rounded-full border-[1.5px] backdrop-blur-md transition ${
+          isPinned
+            ? 'border-cta-edge bg-accent-warm text-accent-foreground shadow-hard-sm'
+            : 'border-chrome-edge bg-chrome text-text-muted opacity-0 hover:border-accent hover:text-accent focus-visible:opacity-100 group-hover/crumb:opacity-100 [@media(hover:none)]:opacity-100'
+        }`}
+        onClick={() => togglePin(pagePath)}
+        title={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
+        type="button"
+      >
+        <Pin size={14} className={isPinned ? 'fill-current' : ''} />
       </button>
       {open && (
         <div className="absolute left-0 top-full mt-2 w-64 rounded-2xl border-[2.5px] border-edge bg-card p-1.5 shadow-hard-lg" role="dialog" aria-label="Location">

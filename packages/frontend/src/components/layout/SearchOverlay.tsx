@@ -1,9 +1,9 @@
-import { Mic, MicOff, Search, X } from 'lucide-react'
+import { Mic, MicOff, Pin, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { breadcrumbsFromPath, countDescendants, findTreeNode, flattenTree, pageUrl } from '../../lib/paths'
-import { useFilesStore } from '../../lib/store'
+import { useFilesStore, usePinnedPagesStore } from '../../lib/store'
 import { compileSearchRegex } from '../../lib/taskFilters'
 import { ctaButton } from '../ui/Button'
 import { PageIcon } from '../ui/PageIcon'
@@ -33,6 +33,8 @@ function Highlight({ text, regex }: { text: string; regex: RegExp }) {
 
 export function SearchResultsGrid({ query, onClear }: { query: string; onClear: () => void }) {
   const tree = useFilesStore((state) => state.tree)
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const togglePin = usePinnedPagesStore((state) => state.togglePin)
   const { regex, error } = useMemo(() => compilePageQuery(query), [query])
   const all = useMemo(() => flattenTree(tree), [tree])
   const titles = useMemo(() => new Map(all.map((node) => [node.path, node.title])), [all])
@@ -58,14 +60,15 @@ export function SearchResultsGrid({ query, onClear }: { query: string; onClear: 
               const crumbs = breadcrumbsFromPath(node.path).slice(0, -1).map((crumb) => titles.get(crumb.path) ?? crumb.label)
               const childCount = countDescendants(node)
               const isBoard = node.type === 'board'
+              const isPinned = pinnedPaths.includes(node.path)
               return (
-                <li key={node.path}>
+                <li key={node.path} className="group relative">
                   <Link
-                    className={`group flex h-full flex-col gap-2 rounded-3xl border-2 p-4 shadow-hard-sm transition hover:-translate-y-0.5 hover:shadow-hard ${isBoard ? 'border-note-sage-edge bg-note-sage' : 'border-edge bg-card'}`}
+                    className={`flex h-full flex-col gap-2 rounded-3xl border-2 p-4 shadow-hard-sm transition hover:-translate-y-0.5 hover:shadow-hard ${isBoard ? 'border-note-sage-edge bg-note-sage' : 'border-edge bg-card'}`}
                     onClick={onClear}
                     to={pageUrl(node.path)}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 pr-8">
                       <PageIcon icon={node.icon} fallback={isBoard ? 'board' : 'page'} className="text-xl" />
                       <span className="rounded-full border border-edge bg-card/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">{isBoard ? 'Board' : 'Page'}</span>
                       {childCount > 0 && <span className="ml-auto rounded-full bg-card/70 px-2 py-0.5 text-[11px] font-medium text-text-muted">{childCount} inside</span>}
@@ -75,6 +78,23 @@ export function SearchResultsGrid({ query, onClear }: { query: string; onClear: 
                     </span>
                     <span className="truncate text-xs text-text-muted">{crumbs.length ? crumbs.join(' / ') : 'Root'}</span>
                   </Link>
+                  <button
+                    aria-label={isPinned ? `Unpin ${node.title}` : `Pin ${node.title} to quick access`}
+                    aria-pressed={isPinned}
+                    className={`absolute right-3 top-3 grid size-7 place-items-center rounded-full border-[1.5px] transition ${
+                      isPinned
+                        ? 'border-cta-edge bg-accent-warm text-accent-foreground shadow-hard-sm'
+                        : 'border-edge bg-card text-text-muted opacity-0 hover:border-accent hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+                    }`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      togglePin(node.path)
+                    }}
+                    title={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
+                    type="button"
+                  >
+                    <Pin size={13} className={isPinned ? 'fill-current' : ''} />
+                  </button>
                 </li>
               )
             })}

@@ -1,11 +1,11 @@
-import { ChevronRight, Pencil, Trash2, X } from 'lucide-react'
+import { ChevronRight, Pencil, Pin, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { api, type TreeNode } from '../../lib/api'
 import { setDragPreview } from '../../lib/dragPreview'
 import { getPageDragPayload, hasPageDragPayload, setPageDragPayload, type PageDragPayload } from '../../lib/pageDrag'
 import { pageUrl, pagePathFromLocation } from '../../lib/paths'
-import { canDelete, canWrite, useAuthStore } from '../../lib/store'
+import { canDelete, canWrite, useAuthStore, usePinnedPagesStore } from '../../lib/store'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
 import { PageIcon } from '../ui/PageIcon'
 
@@ -67,6 +67,10 @@ export function TreeItem({
   const navigate = useNavigate()
   const location = useLocation()
   const role = useAuthStore((state) => state.role)
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const togglePin = usePinnedPagesStore((state) => state.togglePin)
+  const remapPath = usePinnedPagesStore((state) => state.remapPath)
+  const isPinned = pinnedPaths.includes(node.path)
   const mayWrite = canWrite(role)
   const mayDelete = canDelete(role)
 
@@ -97,7 +101,10 @@ export function TreeItem({
     const pathChanged = newPath !== node.path
     const currentPath = pagePathFromLocation(location.pathname)
     const isCurrentOrAncestor = currentPath === node.path || currentPath.startsWith(`${node.path}/`)
-    if (pathChanged) await api.movePage(node.path, newPath)
+    if (pathChanged) {
+      await api.movePage(node.path, newPath)
+      remapPath(node.path, newPath)
+    }
     await api.patchPageMeta(newPath, { title: clean })
     await onRefresh()
     if (pathChanged && isCurrentOrAncestor) {
@@ -156,6 +163,7 @@ export function TreeItem({
       return
     }
     await api.movePage(node.path, newPath)
+    remapPath(node.path, newPath)
     await onRefresh()
     navigate(pageUrl(newPath))
     setMoving(false)
@@ -184,7 +192,10 @@ export function TreeItem({
     orderedPaths.splice(mode === 'before' ? targetIndex : targetIndex + 1, 0, newPath)
 
     const followingMovedPage = newPath !== payload.path && pagePathFromLocation(location.pathname) === payload.path
-    if (newPath !== payload.path) await api.movePage(payload.path, newPath)
+    if (newPath !== payload.path) {
+      await api.movePage(payload.path, newPath)
+      remapPath(payload.path, newPath)
+    }
     await patchSiblingOrder(orderedPaths)
     await onRefresh()
     if (followingMovedPage) navigate(pageUrl(newPath))
@@ -230,6 +241,7 @@ export function TreeItem({
     if (!validMove(payload, node.path)) return
     const newPath = joinPath(node.path, basename(payload.path))
     await api.movePage(payload.path, newPath)
+    remapPath(payload.path, newPath)
     await onRefresh()
     setOpen(true)
     navigate(pageUrl(newPath))
@@ -328,6 +340,26 @@ export function TreeItem({
             <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="size-5 text-base" />
             <span className={`min-w-0 truncate ${collapsed ? 'lg:hidden' : ''}`}>{node.title}</span>
           </NavLink>
+        )}
+
+        {!renaming && (
+          <button
+            aria-label={isPinned ? `Unpin ${node.title}` : `Pin ${node.title} to quick access`}
+            aria-pressed={isPinned}
+            className={`grid size-6 shrink-0 place-items-center rounded-md transition ${
+              isPinned
+                ? 'text-accent opacity-100 hover:bg-accent/15'
+                : 'text-text-muted opacity-0 hover:bg-accent/15 hover:text-text focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+            } ${collapsed ? 'lg:hidden' : ''}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              togglePin(node.path)
+            }}
+            title={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
+            type="button"
+          >
+            <Pin size={13} className={isPinned ? 'fill-current' : ''} />
+          </button>
         )}
 
         {(mayWrite || mayDelete) && (

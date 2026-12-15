@@ -1,8 +1,9 @@
-import { ChevronRight, Maximize2, Minus, Plus } from 'lucide-react'
+import { ChevronRight, Maximize2, Minus, Pin, Plus } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { TaskInfo, TreeNode } from '../../lib/api'
 import { breadcrumbsFromPath, countDescendants, findTreeNode, pageUrl } from '../../lib/paths'
+import { usePinnedPagesStore } from '../../lib/store'
 import { PageIcon } from '../ui/PageIcon'
 
 /** Base node box (CSS px at scale 1). Big, bold brain-dump pills for instant zero-squint navigation. */
@@ -157,6 +158,8 @@ export function MindMapView({
   onReturnHandled?: () => void
 }) {
   const navigate = useNavigate()
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const togglePin = usePinnedPagesStore((state) => state.togglePin)
   const containerRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
   const childrenLayerRef = useRef<HTMLDivElement>(null)
@@ -708,6 +711,7 @@ export function MindMapView({
     // Never fade out children when hovering the centered hub; only softly dim non-hovered siblings.
     const isDim = hoveringChild && hovered !== node.id && !isRoot
     const needsYou = isRoot ? 0 : waitingIn(node.id, branchy)
+    const isPinned = Boolean(node.id && pinnedPaths.includes(node.id))
     return (
       <div
         key={`${hub?.id || 'atlas'}:${key}`}
@@ -733,6 +737,26 @@ export function MindMapView({
           >
             {needsYou}
           </span>
+        )}
+        {node.id && (
+          <button
+            aria-label={isPinned ? `Unpin ${node.title}` : `Pin ${node.title} to quick access`}
+            aria-pressed={isPinned}
+            className={`absolute -right-2 -top-2.5 z-10 grid size-7 place-items-center rounded-full border-2 shadow-hard-sm transition ${
+              isPinned
+                ? 'border-hero-edge bg-accent-warm text-accent-foreground opacity-100 hover:brightness-105'
+                : 'border-edge bg-card text-text-heading opacity-0 hover:border-accent hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+            }`}
+            onClick={(event) => {
+              event.stopPropagation()
+              togglePin(node.id)
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            title={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
+            type="button"
+          >
+            <Pin size={13} className={isPinned ? 'fill-current' : ''} strokeWidth={2.5} />
+          </button>
         )}
         <button
           className={`flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-full text-left ${isRoot ? 'justify-center px-5' : 'pl-4 pr-2.5'}`}
