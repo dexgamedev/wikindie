@@ -4,103 +4,179 @@
 @source "../../../node_modules/@blocknote/react/dist/**/*.js";
 
 @theme {
-  --color-body: #0c0e13;
-  --color-sidebar: #141820;
-  --color-panel: #141820;
-  --color-content: #101318;
-  --color-surface: #1c2028;
-  --color-surface-hover: #252a34;
-  --color-border: #2a2f3a;
-  --color-accent: #5b6af0;
-  --color-accent-warm: #d9a033;
-  --color-accent-soft: rgba(91, 106, 240, 0.10);
-  --color-input: #0e1118;
-  --color-card: #181c24;
-  --color-control: rgba(91, 106, 240, 0.12);
-  --color-control-hover: rgba(91, 106, 240, 0.22);
-  --color-control-border: rgba(91, 106, 240, 0.30);
-  --color-text: #d4d7de;
-  --color-text-muted: #7c8190;
-  --color-text-heading: #ebedf2;
-  --color-text-link: #7b88f5;
-  --color-text-code: #a0acf8;
-  --color-scrollbar-thumb: #2d323e;
-  --color-scrollbar-track: #0e1118;
-  --color-success: #4ade80;
-  --color-warning: #d9a033;
-  --color-danger: #ef4444;
-  --color-info: #60a5fa;
-  --color-overlay: rgba(0, 0, 0, 0.60);
-  --color-shadow: rgba(0, 0, 0, 0.18);
-  --color-shadow-heavy: rgba(0, 0, 0, 0.50);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Inter Tight", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Dark theme: Pitch Ink. Neutral charcoal canvas, die-cut rims, solid drop shadows. */
+  --color-body: #09090b;
+  --color-sidebar: #111114;
+  --color-panel: #111114;
+  --color-content: #111114;
+  --color-surface: #18181b;
+  --color-surface-hover: #232328;
+  --color-border: #323238;
+  --color-accent: #f7b747;
+  --color-accent-warm: #f7b747;
+  --color-accent-soft: rgba(247, 183, 71, 0.14);
+  --color-input: #141417;
+  --color-card: #252529;
+  --color-control: #222227;
+  --color-control-hover: #2c2c32;
+  --color-control-border: #44444b;
+  --color-text: #ecebe7;
+  --color-text-muted: #9e9d96;
+  --color-text-heading: #ffffff;
+  --color-text-link: #f7c46a;
+  --color-text-code: #f0cf94;
+  --color-scrollbar-thumb: #34343b;
+  --color-scrollbar-track: transparent;
+  --color-success: #5ce09a;
+  --color-warning: #f7b747;
+  --color-danger: #ff7a84;
+  --color-info: #7fb0ff;
+  --color-overlay: rgba(4, 4, 6, 0.72);
+  --color-shadow: rgba(0, 0, 0, 0.2);
+  --color-shadow-heavy: rgba(0, 0, 0, 0.5);
+
+  /* Tiered silhouettes: hero rims, panes, underlined header bands, frosted chrome */
+  --color-edge: #757582;
+  --color-hero-edge: #9696a3;
+  --color-pane-next: #18181b;
+  --color-pane-next-edge: #5c5c66;
+  --color-pane-hero: #161619;
+  --color-header-band: #202024;
+  --color-header-rule: #484852;
+  --color-inline-rule: rgba(244, 242, 236, 0.22);
+  --color-chrome: rgba(24, 24, 27, 0.82);
+  --color-chrome-edge: #3c3c42;
+  --color-canvas: #09090b;
+  --color-wash-amber: rgba(247, 183, 71, 0.07);
+  --color-wash-mint: rgba(92, 224, 154, 0.05);
+  --color-grain: rgba(255, 255, 255, 0.13);
+  /* Tailwind inlines shadow geometry, so themes retint through these colour vars and --drop-hard-y. */
+  --color-drop-sm: #4e4e58;
+  --color-drop: #5c5c68;
+  --color-drop-hero: #72727e;
+  --color-drop-haze: rgba(0, 0, 0, 0.75);
+  --color-deck-under: #34343c;
+  --shadow-hard-sm: 0 3px 0 var(--color-drop-sm);
+  --shadow-hard: 0 var(--drop-hard-y) 0 var(--color-drop);
+  --shadow-hard-lg: 0 6px 0 var(--color-drop-hero), 0 20px 44px -10px var(--color-drop-haze);
+  --shadow-deck: 0 4px 0 var(--color-drop), 0 8px 0 -2px var(--color-deck-under);
+
+  /* Note tints (opaque so the canvas never shows through) */
+  --color-note-amber: #36250f;
+  --color-note-amber-edge: #f7b747;
+  --color-note-sage: #162a21;
+  --color-note-sage-edge: #5ce09a;
+  --color-note-cream: #252529;
+  --color-note-stone: #18181b;
+  /* Readable ink on the note tints, and the rim of amber CTAs */
+  --color-on-amber: #f7b747;
+  --color-on-sage: #5ce09a;
+  --color-cta-edge: #f7b747;
 
   /* shadcn-style tokens consumed by @blocknote/shadcn menus & popovers (dark default) */
-  --color-background: #141820;
-  --color-foreground: #d4d7de;
-  --color-popover: #181c24;
-  --color-popover-foreground: #d4d7de;
-  --color-muted: #1c2028;
-  --color-muted-foreground: #7c8190;
-  --color-accent-foreground: #ffffff;
-  --color-primary: #5b6af0;
-  --color-primary-foreground: #ffffff;
-  --color-secondary: #1c2028;
-  --color-secondary-foreground: #d4d7de;
-  --color-destructive: #ef4444;
-  --color-destructive-foreground: #ffffff;
-  --color-ring: #5b6af0;
+  --color-background: #111114;
+  --color-foreground: #ecebe7;
+  --color-popover: #252529;
+  --color-popover-foreground: #ecebe7;
+  --color-muted: #18181b;
+  --color-muted-foreground: #9e9d96;
+  --color-accent-foreground: #09090b;
+  --color-primary: #f7b747;
+  --color-primary-foreground: #09090b;
+  --color-secondary: #222227;
+  --color-secondary-foreground: #ecebe7;
+  --color-destructive: #ff7a84;
+  --color-destructive-foreground: #09090b;
+  --color-ring: #f7b747;
 }
 
 :root {
   color-scheme: dark;
+  --drop-hard-y: 4px;
 }
 
 :root:not(.dark) {
   color-scheme: light;
-  --color-body: #f4f5f7;
-  --color-sidebar: #ffffff;
-  --color-panel: #ffffff;
-  --color-content: #fafafa;
-  --color-surface: #f0f1f3;
-  --color-surface-hover: #e5e7eb;
-  --color-border: #d5d7dc;
-  --color-accent: #4a58e0;
-  --color-accent-warm: #b88525;
-  --color-accent-soft: rgba(74, 88, 224, 0.08);
+  /* Light theme: Warm Studio Paper with charcoal ink rims */
+  --color-body: #efeae0;
+  --color-sidebar: #f7f3ea;
+  --color-panel: #f7f3ea;
+  --color-content: #f7f3ea;
+  --color-surface: #f2ede2;
+  --color-surface-hover: #e8e1d3;
+  --color-border: #d6cdbc;
+  --color-accent: #b85d0b;
+  --color-accent-warm: #f4ad49;
+  --color-accent-soft: rgba(244, 173, 73, 0.22);
   --color-input: #ffffff;
   --color-card: #ffffff;
-  --color-control: #eef0fd;
-  --color-control-hover: #dde1fa;
-  --color-control-border: #b5bdf0;
-  --color-text: #24272e;
-  --color-text-muted: #6b6f7a;
-  --color-text-heading: #141620;
-  --color-text-link: #3d4bc8;
-  --color-text-code: #3540a8;
-  --color-scrollbar-thumb: #c8cbd2;
-  --color-scrollbar-track: #f0f1f3;
-  --color-success: #16a34a;
-  --color-warning: #b88525;
-  --color-danger: #dc2626;
-  --color-info: #2563eb;
-  --color-overlay: rgba(15, 20, 30, 0.30);
-  --color-shadow: rgba(0, 0, 0, 0.05);
-  --color-shadow-heavy: rgba(0, 0, 0, 0.12);
+  --color-control: #f2ede2;
+  --color-control-hover: #e6dfd0;
+  --color-control-border: #c5baa6;
+  --color-text: #1c1915;
+  --color-text-muted: #5f584d;
+  --color-text-heading: #0e0c0a;
+  --color-text-link: #9a4c06;
+  --color-text-code: #85440a;
+  --color-scrollbar-thumb: #cbbfaa;
+  --color-scrollbar-track: transparent;
+  --color-success: #157547;
+  --color-warning: #b85d0b;
+  --color-danger: #b81e2c;
+  --color-info: #2457a8;
+  --color-overlay: rgba(28, 25, 21, 0.32);
+  --color-shadow: rgba(14, 12, 10, 0.06);
+  --color-shadow-heavy: rgba(14, 12, 10, 0.16);
 
-  --color-background: #ffffff;
-  --color-foreground: #24272e;
+  --color-edge: #2b2620;
+  --color-hero-edge: #0e0c0a;
+  --color-pane-next: #faf7f0;
+  --color-pane-next-edge: #1c1915;
+  --color-pane-hero: #ffffff;
+  --color-header-band: #f2ede2;
+  --color-header-rule: #1c1915;
+  --color-inline-rule: rgba(14, 12, 10, 0.22);
+  --color-chrome: rgba(255, 253, 248, 0.84);
+  --color-chrome-edge: rgba(14, 12, 10, 0.24);
+  --color-canvas: #efeae0;
+  --color-wash-amber: rgba(244, 173, 73, 0.16);
+  --color-wash-mint: rgba(92, 200, 140, 0.1);
+  --color-grain: rgba(28, 25, 21, 0.16);
+  --color-drop-sm: #2b2620;
+  --color-drop: #1c1915;
+  --color-drop-hero: #0e0c0a;
+  --color-drop-haze: rgba(14, 12, 10, 0.22);
+  --color-deck-under: rgba(28, 25, 21, 0.22);
+  --drop-hard-y: 4px;
+
+  --color-note-amber: #ffefc0;
+  --color-note-amber-edge: #0e0c0a;
+  --color-note-sage: #daf6e6;
+  --color-note-sage-edge: #0e0c0a;
+  --color-note-cream: #ffffff;
+  --color-note-stone: #f2ede2;
+  --color-on-amber: #7a3d05;
+  --color-on-sage: #0d5a35;
+  --color-cta-edge: #0e0c0a;
+
+  --color-background: #f7f3ea;
+  --color-foreground: #1c1915;
   --color-popover: #ffffff;
-  --color-popover-foreground: #24272e;
-  --color-muted: #f0f1f3;
-  --color-muted-foreground: #6b6f7a;
-  --color-accent-foreground: #ffffff;
-  --color-primary: #4a58e0;
+  --color-popover-foreground: #1c1915;
+  --color-muted: #f2ede2;
+  --color-muted-foreground: #5f584d;
+  --color-accent-foreground: #0e0c0a;
+  --color-primary: #b85d0b;
   --color-primary-foreground: #ffffff;
-  --color-secondary: #f0f1f3;
-  --color-secondary-foreground: #24272e;
-  --color-destructive: #dc2626;
+  --color-secondary: #f2ede2;
+  --color-secondary-foreground: #1c1915;
+  --color-destructive: #b81e2c;
   --color-destructive-foreground: #ffffff;
-  --color-ring: #4a58e0;
+  --color-ring: #b85d0b;
 }
 
 html,
@@ -113,20 +189,32 @@ body {
   margin: 0;
   background: var(--color-body);
   color: var(--color-text);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 .panel {
   background: var(--color-panel);
   border: 1px solid var(--color-border);
   border-radius: 0.375rem;
-  box-shadow: 0 1px 2px var(--color-shadow);
 }
 
-button,
-input,
-textarea {
-  font: inherit;
+/* Layered so Tailwind font utilities on controls still apply. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  select,
+  option,
+  optgroup {
+    background-color: var(--color-card);
+    color: var(--color-text);
+  }
 }
 
 .markdown-preview {
@@ -348,10 +436,47 @@ body.wikindie-resizing * {
   display: none;
 }
 
+/*
+ * Atmospheric studio canvas: two soft blurred washes (amber + mint) and a faint dot grain.
+ * Washes are viewport-fixed so nested canvases line up seamlessly; the grain scrolls with content.
+ * Backgrounds only, no pseudo-elements, so overflow, stacking and scroll sizes stay untouched.
+ */
+.board-grid-bg {
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(var(--color-grain) 1.25px, transparent 1.25px),
+    radial-gradient(ellipse 55% 50% at 12% 8%, var(--color-wash-amber), transparent 70%),
+    radial-gradient(ellipse 50% 55% at 92% 96%, var(--color-wash-mint), transparent 70%);
+  background-size: 22px 22px, 100vw 100vh, 100vw 100vh;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-attachment: local, fixed, fixed;
+}
+
 .board-scroll {
   scrollbar-width: none;
 }
 
 .board-scroll::-webkit-scrollbar {
   display: none;
+}
+
+@keyframes mm-page-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mm-page-enter {
+  animation: mm-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-page-enter {
+    animation: none;
+  }
 }

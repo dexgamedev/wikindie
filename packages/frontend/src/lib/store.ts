@@ -39,9 +39,36 @@ interface TaskFiltersState extends TaskFilterValues {
   clearTaskFilters: () => void
 }
 
+interface PinnedPagesState {
+  pinnedPaths: string[]
+  togglePin: (path: string) => void
+  unpin: (path: string) => void
+  remapPath: (oldPath: string, newPath: string) => void
+}
+
 const tokenKey = 'wikindie:token'
 const userKey = 'wikindie:username'
 const roleKey = 'wikindie:role'
+const pinnedKey = 'wikindie:pinned-pages'
+
+function readPinnedPaths(): string[] {
+  try {
+    const raw = localStorage.getItem(pinnedKey)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
+  } catch {
+    return []
+  }
+}
+
+function writePinnedPaths(paths: string[]) {
+  try {
+    localStorage.setItem(pinnedKey, JSON.stringify(paths))
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
 
 export function canWrite(role: Role | null) {
   return role === 'admin' || role === 'editor'
@@ -96,4 +123,41 @@ export const useTaskFiltersStore = create<TaskFiltersState>((set) => ({
   setStateFilter: (stateFilter) => set({ stateFilter }),
   setSearchPattern: (searchPattern) => set({ searchPattern }),
   clearTaskFilters: () => set(defaultTaskFilters),
+}))
+
+export const usePinnedPagesStore = create<PinnedPagesState>((set) => ({
+  pinnedPaths: readPinnedPaths(),
+  togglePin: (path) =>
+    set((state) => {
+      const next = state.pinnedPaths.includes(path)
+        ? state.pinnedPaths.filter((item) => item !== path)
+        : [...state.pinnedPaths, path]
+      writePinnedPaths(next)
+      return { pinnedPaths: next }
+    }),
+  unpin: (path) =>
+    set((state) => {
+      const next = state.pinnedPaths.filter((item) => item !== path)
+      writePinnedPaths(next)
+      return { pinnedPaths: next }
+    }),
+  remapPath: (oldPath, newPath) =>
+    set((state) => {
+      let changed = false
+      const next = state.pinnedPaths.map((item) => {
+        if (item === oldPath) {
+          changed = true
+          return newPath
+        }
+        if (item.startsWith(`${oldPath}/`)) {
+          changed = true
+          return `${newPath}${item.slice(oldPath.length)}`
+        }
+        return item
+      })
+      if (!changed) return state
+      const unique = [...new Set(next)]
+      writePinnedPaths(unique)
+      return { pinnedPaths: unique }
+    }),
 }))

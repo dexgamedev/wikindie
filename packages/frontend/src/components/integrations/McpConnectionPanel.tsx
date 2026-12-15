@@ -7,6 +7,7 @@ import { formatDate } from '../../lib/format'
 import { useAuthStore, type Role } from '../../lib/store'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { SelectMenu } from '../ui/SelectMenu'
 
 interface ClientConfig {
   id: string
@@ -215,10 +216,14 @@ export function McpConnectionPanel({ showHeader = true }: { showHeader?: boolean
               <KeyRound size={17} /> <h3 className="font-semibold">Generate MCP key</h3>
             </div>
             <div className="space-y-3">
-              <Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Label" className="w-full" />
-              <select className="w-full rounded-md border border-border bg-input px-2 py-2 text-sm text-text outline-none focus:border-accent" value={role} onChange={(event) => setRole(event.target.value as Role)}>
-                {availableRoles.map((item) => <option key={item} value={item}>{item}</option>)}
-              </select>
+              <Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Label (e.g. Claude Code, Codex)" className="w-full" />
+              <SelectMenu
+                ariaLabel="Key role"
+                buttonClassName="w-full rounded-xl bg-input py-2 font-medium"
+                onChange={(value) => setRole(value as Role)}
+                options={availableRoles.map((item) => ({ value: item, label: item }))}
+                value={role}
+              />
               <Button variant="primary" type="submit" className="w-full justify-center">Generate key</Button>
             </div>
           </form>

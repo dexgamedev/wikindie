@@ -1,11 +1,11 @@
-import { ChevronRight, Pencil, Trash2, X } from 'lucide-react'
+import { ChevronRight, Pencil, Pin, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { api, type TreeNode } from '../../lib/api'
 import { setDragPreview } from '../../lib/dragPreview'
 import { getPageDragPayload, hasPageDragPayload, setPageDragPayload, type PageDragPayload } from '../../lib/pageDrag'
 import { pageUrl, pagePathFromLocation } from '../../lib/paths'
-import { canDelete, canWrite, useAuthStore } from '../../lib/store'
+import { canDelete, canWrite, useAuthStore, usePinnedPagesStore } from '../../lib/store'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
 import { PageIcon } from '../ui/PageIcon'
 
@@ -67,6 +67,10 @@ export function TreeItem({
   const navigate = useNavigate()
   const location = useLocation()
   const role = useAuthStore((state) => state.role)
+  const pinnedPaths = usePinnedPagesStore((state) => state.pinnedPaths)
+  const togglePin = usePinnedPagesStore((state) => state.togglePin)
+  const remapPath = usePinnedPagesStore((state) => state.remapPath)
+  const isPinned = pinnedPaths.includes(node.path)
   const mayWrite = canWrite(role)
   const mayDelete = canDelete(role)
 
@@ -97,7 +101,10 @@ export function TreeItem({
     const pathChanged = newPath !== node.path
     const currentPath = pagePathFromLocation(location.pathname)
     const isCurrentOrAncestor = currentPath === node.path || currentPath.startsWith(`${node.path}/`)
-    if (pathChanged) await api.movePage(node.path, newPath)
+    if (pathChanged) {
+      await api.movePage(node.path, newPath)
+      remapPath(node.path, newPath)
+    }
     await api.patchPageMeta(newPath, { title: clean })
     await onRefresh()
     if (pathChanged && isCurrentOrAncestor) {
@@ -156,6 +163,7 @@ export function TreeItem({
       return
     }
     await api.movePage(node.path, newPath)
+    remapPath(node.path, newPath)
     await onRefresh()
     navigate(pageUrl(newPath))
     setMoving(false)
@@ -184,7 +192,10 @@ export function TreeItem({
     orderedPaths.splice(mode === 'before' ? targetIndex : targetIndex + 1, 0, newPath)
 
     const followingMovedPage = newPath !== payload.path && pagePathFromLocation(location.pathname) === payload.path
-    if (newPath !== payload.path) await api.movePage(payload.path, newPath)
+    if (newPath !== payload.path) {
+      await api.movePage(payload.path, newPath)
+      remapPath(payload.path, newPath)
+    }
     await patchSiblingOrder(orderedPaths)
     await onRefresh()
     if (followingMovedPage) navigate(pageUrl(newPath))
@@ -230,6 +241,7 @@ export function TreeItem({
     if (!validMove(payload, node.path)) return
     const newPath = joinPath(node.path, basename(payload.path))
     await api.movePage(payload.path, newPath)
+    remapPath(payload.path, newPath)
     await onRefresh()
     setOpen(true)
     navigate(pageUrl(newPath))
@@ -241,7 +253,7 @@ export function TreeItem({
 
   return (
     <div
-      className={`${dragMode === 'inside' ? 'rounded-md bg-accent/10 ring-1 ring-accent/40' : ''} ${dragging ? 'opacity-60' : ''} ${depth > 0 ? 'border-l border-border/60' : ''}`}
+      className={`${dragMode === 'inside' ? 'rounded-xl bg-accent-soft ring-1 ring-accent/50' : ''} ${dragging ? 'opacity-60' : ''}`}
       onDragOver={(event) => {
         if (!mayWrite) return
         if (!hasPageDragPayload(event.dataTransfer)) return
@@ -252,17 +264,20 @@ export function TreeItem({
       }}
       onDragLeave={() => setDragMode(null)}
       onDrop={dropOnNode}
-      style={{ paddingLeft: depth * 8 }}
     >
       <div
-        className={`group relative flex items-center rounded-md transition-colors ${isActive ? 'bg-accent/10' : 'hover:bg-surface-hover'}`}
+        className={`group relative flex items-center gap-0.5 rounded-xl border-[1.5px] px-1 transition ${
+          isActive
+            ? 'border-accent/60 bg-accent-soft text-text-heading'
+            : 'border-transparent hover:bg-surface-hover'
+        }`}
         ref={rowRef}
       >
-        {isActive && <span aria-hidden className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-accent" />}
+        {isActive && <span aria-hidden className="pointer-events-none absolute inset-y-1.5 -left-[2px] w-[3px] rounded-r bg-accent" />}
         {(dragMode === 'before' || dragMode === 'after') && (
           <div className={`pointer-events-none absolute left-4 right-1.5 z-10 flex items-center ${dragMode === 'before' ? '-top-1.5' : '-bottom-1.5'}`}>
             <span className="h-1 flex-1 rounded-full bg-accent shadow-[0_0_12px_var(--color-accent)]" />
-            <span className="ml-2 rounded-full border border-control-border bg-panel px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent shadow-sm shadow-shadow">
+            <span className="ml-2 rounded-full border border-edge bg-card px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-accent shadow-hard-sm">
               {dragMode === 'before' ? 'Place before' : 'Place after'}
             </span>
           </div>
@@ -270,11 +285,11 @@ export function TreeItem({
         {hasChildren ? (
           <button
             aria-label={open ? `Collapse ${node.title}` : `Expand ${node.title}`}
-            className={`grid size-5 shrink-0 place-items-center rounded text-text-muted transition hover:bg-accent/15 hover:text-text ${collapsed ? 'lg:hidden' : ''}`}
+            className={`grid size-6 shrink-0 place-items-center rounded-lg text-text-muted transition hover:bg-accent/15 hover:text-text ${collapsed ? 'lg:hidden' : ''}`}
             onClick={toggle}
             type="button"
           >
-            <ChevronRight size={14} className={`transition ${open ? 'rotate-90' : ''}`} />
+            <ChevronRight size={13} strokeWidth={2.5} className={`transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
           </button>
         ) : (
           <span aria-hidden className={`size-5 shrink-0 ${collapsed ? 'lg:hidden' : ''}`} />
@@ -290,11 +305,11 @@ export function TreeItem({
                 void submitRename()
               }}
             >
-              <div className="flex min-w-0 items-center gap-1.5 rounded-md bg-surface-hover px-1 py-1 text-sm text-text">
+              <div className="flex min-w-0 items-center gap-1.5 py-0.5 text-sm text-text">
                 <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="size-5 text-base" />
                 <input
                   autoFocus
-                  className="w-full rounded border border-accent bg-input px-2 py-1 text-sm text-text outline-none"
+                  className="w-full rounded-full border-[1.5px] border-accent bg-input px-2.5 py-0.5 font-display text-[13px] font-bold text-text-heading outline-none"
                   value={renameValue}
                   onChange={(event) => setRenameValue(event.target.value)}
                 />
@@ -302,7 +317,7 @@ export function TreeItem({
             </form>
             <NavLink
               className={({ isActive }) =>
-                `${collapsed ? 'hidden lg:flex' : 'hidden'} min-w-0 flex-1 items-center justify-center rounded-md px-0 py-1 text-sm hover:bg-surface-hover ${
+                `${collapsed ? 'hidden lg:flex' : 'hidden'} min-w-0 flex-1 items-center justify-center rounded-xl px-0 py-1 text-sm hover:bg-surface-hover ${
                   isActive ? 'bg-surface-hover text-text' : 'text-text-muted'
                 }`
               }
@@ -315,8 +330,12 @@ export function TreeItem({
         ) : (
           <NavLink
             className={
-              `flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1 pr-2 text-sm leading-tight ${mayWrite ? 'cursor-grab active:cursor-grabbing' : ''} ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${
-                isActive ? 'text-text' : 'text-text-muted'
+              `flex min-w-0 flex-1 items-center gap-2 rounded-xl py-1.5 pl-0.5 pr-1.5 leading-snug ${mayWrite ? 'cursor-grab active:cursor-grabbing' : ''} ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${
+                isActive
+                  ? 'text-text-heading'
+                  : hasChildren
+                    ? 'text-text-heading/90 hover:text-text-heading'
+                    : 'text-text/85 hover:text-text-heading'
               }`
             }
             to={pageUrl(node.path)}
@@ -325,15 +344,42 @@ export function TreeItem({
             onDragStart={mayWrite ? startPageDrag : undefined}
             onDragEnd={endPageDrag}
           >
-            <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="size-5 text-base" />
-            <span className={`min-w-0 truncate ${collapsed ? 'lg:hidden' : ''}`}>{node.title}</span>
+            <PageIcon icon={node.icon} fallback={node.type === 'board' ? 'board' : 'page'} className="shrink-0 text-[15px]" />
+            <span className={`min-w-0 truncate ${hasChildren || isActive || node.type === 'board' ? 'font-display text-[13.5px] font-bold tracking-tight' : 'font-sans text-[13px] font-medium'} ${collapsed ? 'lg:hidden' : ''}`}>
+              {node.title}
+            </span>
+            {node.type === 'board' && !collapsed && (
+              <span className="ml-auto shrink-0 rounded-full border border-success/40 bg-note-sage px-1.5 py-px font-mono text-[9px] font-bold uppercase text-on-sage">
+                Board
+              </span>
+            )}
           </NavLink>
+        )}
+
+        {!renaming && (
+          <button
+            aria-label={isPinned ? `Unpin ${node.title}` : `Pin ${node.title} to quick access`}
+            aria-pressed={isPinned}
+            className={`grid size-6 shrink-0 place-items-center rounded-lg transition ${
+              isPinned
+                ? 'text-accent opacity-100 hover:bg-accent/15'
+                : 'text-text-muted opacity-0 hover:bg-accent/15 hover:text-text focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+            } ${collapsed ? 'lg:hidden' : ''}`}
+            onClick={(event) => {
+              event.stopPropagation()
+              togglePin(node.path)
+            }}
+            title={isPinned ? 'Unpin from quick access' : 'Pin to quick access'}
+            type="button"
+          >
+            <Pin size={13} className={isPinned ? 'fill-current' : ''} />
+          </button>
         )}
 
         {(mayWrite || mayDelete) && (
           <ActionMenu
             align="start"
-            buttonClassName={`mr-0.5 grid size-7 place-items-center rounded-md text-text-muted opacity-100 hover:bg-accent/15 hover:text-text focus-visible:opacity-100 group-focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 ${collapsed ? 'lg:hidden' : ''}`}
+            buttonClassName={`grid size-6 place-items-center rounded-lg text-text-muted opacity-100 hover:bg-accent/15 hover:text-text focus-visible:opacity-100 group-focus-within:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 ${collapsed ? 'lg:hidden' : ''}`}
             label="Page actions"
             menuClassName="w-[200px]"
             onClose={() => setConfirmDelete(false)}
@@ -376,7 +422,7 @@ export function TreeItem({
 
       {mayWrite && moving && (
         <form
-          className={`mt-1 flex items-center gap-2 pl-10 ${collapsed ? 'lg:hidden' : ''}`}
+          className={`mt-1.5 flex items-center gap-1.5 pl-7 ${collapsed ? 'lg:hidden' : ''}`}
           onSubmit={(event) => {
             event.preventDefault()
             void submitMove()
@@ -384,7 +430,7 @@ export function TreeItem({
         >
           <input
             autoFocus
-            className="min-w-0 flex-1 rounded border border-accent bg-input px-2 py-1 text-sm text-text outline-none"
+            className="min-w-0 flex-1 rounded-full border-[1.5px] border-accent bg-input px-3 py-1 text-xs text-text outline-none"
             value={moveValue}
             onChange={(event) => setMoveValue(event.target.value)}
             placeholder="Target parent path"
@@ -392,13 +438,13 @@ export function TreeItem({
               if (event.key === 'Escape') setMoving(false)
             }}
           />
-          <button className="rounded border border-control-border bg-control px-2 py-1 text-xs text-accent hover:bg-control-hover" type="submit">Move</button>
+          <button className="rounded-full border-[1.5px] border-edge bg-card px-2.5 py-1 font-mono text-[11px] font-bold text-accent transition hover:border-accent" type="submit">Move</button>
         </form>
       )}
 
       {mayWrite && creating && (
         <form
-          className={`mt-1 flex items-center gap-2 pl-10 ${collapsed ? 'lg:hidden' : ''}`}
+          className={`mt-1.5 flex items-center gap-1.5 pl-7 ${collapsed ? 'lg:hidden' : ''}`}
           onSubmit={(event) => {
             event.preventDefault()
             void submitCreate()
@@ -406,7 +452,7 @@ export function TreeItem({
         >
           <input
             autoFocus
-            className="min-w-0 flex-1 rounded border border-accent bg-input px-2 py-1 text-sm text-text outline-none"
+            className="min-w-0 flex-1 rounded-full border-[1.5px] border-accent bg-input px-3 py-1 text-xs text-text outline-none"
             value={createValue}
             onChange={(event) => setCreateValue(event.target.value)}
             placeholder={creating === 'board' ? 'Board title' : 'Page title'}
@@ -414,15 +460,15 @@ export function TreeItem({
               if (event.key === 'Escape') cancelCreate()
             }}
           />
-          <button className="rounded border border-control-border bg-control px-2 py-1 text-xs text-accent hover:bg-control-hover" type="submit">Add</button>
-          <button className="rounded p-1 text-text-muted hover:bg-accent/10 hover:text-text" type="button" onClick={cancelCreate} aria-label="Cancel create">
-            <X size={14} />
+          <button className="rounded-full border-[1.5px] border-edge bg-card px-2.5 py-1 font-mono text-[11px] font-bold text-accent transition hover:border-accent" type="submit">Add</button>
+          <button className="grid size-6 place-items-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text" type="button" onClick={cancelCreate} aria-label="Cancel create">
+            <X size={13} />
           </button>
         </form>
       )}
 
-      {open && (
-        <div className={collapsed ? 'lg:hidden' : ''}>
+      {open && hasChildren && (
+        <div className={`ml-3.5 mt-0.5 flex flex-col gap-0.5 border-l border-border/75 pl-2 ${collapsed ? 'lg:hidden' : ''}`}>
           {node.children?.map((child) => <TreeItem key={child.path} node={child} depth={depth + 1} collapsed={collapsed} siblings={node.children ?? []} onRefresh={onRefresh} onPageDragChange={onPageDragChange} />)}
         </div>
       )}

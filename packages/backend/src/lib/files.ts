@@ -16,11 +16,13 @@ import {
   parseKanbanColumnMetadata,
   parseTaskComments,
   parseTaskIdSettings,
+  parseTaskMeta,
   serializeKanban,
   withKanbanColumnMetadata,
   type CardPriority,
   type CardType,
   type TaskComment,
+  type TaskWaiting,
   type KanbanColumnStatus,
 } from './kanban.js'
 
@@ -74,10 +76,18 @@ export interface TaskInfo {
   description?: string
   comments?: TaskComment[]
   priority?: CardPriority
+  dueAt?: string
   type?: CardType
   assignees: string[]
   labels: string[]
   archived?: boolean
+  agent?: string
+  startedAt?: string
+  startedBy?: string
+  completedAt?: string
+  completedBy?: string
+  summary?: string
+  waiting?: TaskWaiting
   boardId?: string
   boardPath: string
   boardTitle: string
@@ -439,7 +449,14 @@ function summarizeBoardWithTasks(pagePath: string, file: MarkdownFile): { summar
   if (file.frontmatter.kanban !== true) return null
 
   const board = parseKanban(file.content)
-  const normalizedBoard = normalizeKanbanBoard(board, parseTaskIdSettings(file.frontmatter), parseKanbanColumnMetadata(file.frontmatter), true, parseTaskComments(file.frontmatter))
+  const normalizedBoard = normalizeKanbanBoard(
+    board,
+    parseTaskIdSettings(file.frontmatter),
+    parseKanbanColumnMetadata(file.frontmatter),
+    true,
+    parseTaskComments(file.frontmatter),
+    parseTaskMeta(file.frontmatter),
+  )
   const boardPath = normalizePagePath(pagePath)
   const boardId = pageIdFromFrontmatter(file.frontmatter)
   const boardTitle = String(file.frontmatter.title ?? pageTitleFromPath(pagePath))
@@ -461,10 +478,18 @@ function summarizeBoardWithTasks(pagePath: string, file: MarkdownFile): { summar
       description: card.description,
       comments: card.comments,
       priority: card.priority,
+      dueAt: card.dueAt,
       type: card.type,
       assignees: [...card.assignees],
       labels: [...card.labels],
       archived: card.archived,
+      ...(card.agent ? { agent: card.agent } : {}),
+      ...(card.startedAt ? { startedAt: card.startedAt } : {}),
+      ...(card.startedBy ? { startedBy: card.startedBy } : {}),
+      ...(card.completedAt ? { completedAt: card.completedAt } : {}),
+      ...(card.completedBy ? { completedBy: card.completedBy } : {}),
+      ...(card.summary ? { summary: card.summary } : {}),
+      ...(card.waiting ? { waiting: card.waiting } : {}),
       boardId,
       boardPath,
       boardTitle,
@@ -561,6 +586,20 @@ export async function readTaskOverview(pagePath: string): Promise<TaskOverview> 
   }
 
   return { scope: 'page', ...(await readChildBoardsWithTasks(page.path)) }
+}
+
+export async function readAllTasks(): Promise<TaskOverview> {
+  const boards: BoardSummary[] = []
+  const tasks: TaskInfo[] = []
+  await collectBoardsRecursive('', boards, tasks, 0, 10)
+  return { scope: 'page', boards: boards.sort((a, b) => a.title.localeCompare(b.title)), tasks }
+}
+
+export async function readAttentionTasks(): Promise<TaskInfo[]> {
+  const { tasks } = await readAllTasks()
+  return tasks
+    .filter((task) => !task.archived && Boolean(task.waiting))
+    .sort((a, b) => Date.parse(b.waiting!.at) - Date.parse(a.waiting!.at))
 }
 
 const ATTACHMENT_ID_REF = /att_[a-f0-9]{32}/g

@@ -1,4 +1,4 @@
-import type { CardPriority, CardType, KanbanCard, KanbanColumn, TaskInfo } from './api'
+import type { CardPriority, CardType, KanbanCard, KanbanColumn } from './api'
 
 export type TaskPriorityFilter = 'all' | CardPriority | 'none'
 export type TaskStateFilter = 'active' | 'archived' | 'all'
@@ -36,10 +36,6 @@ export function compileSearchRegex(pattern: string) {
   }
 }
 
-export function hasFilterValues(filters: TaskFilterValues) {
-  return filters.priorityFilter !== 'all' || filters.typeFilter !== 'all' || filters.assigneeFilter !== 'all' || filters.labelFilter !== 'all' || filters.stateFilter !== 'active' || filters.searchPattern.trim() !== ''
-}
-
 export function hasAppliedFilters(filters: TaskFilterValues, regex?: RegExp) {
   return filters.priorityFilter !== 'all' || filters.typeFilter !== 'all' || filters.assigneeFilter !== 'all' || filters.labelFilter !== 'all' || filters.stateFilter !== 'active' || Boolean(regex)
 }
@@ -74,19 +70,6 @@ function matchesRegex(regex: RegExp | undefined, values: Array<string | undefine
   return regex.test(values.filter(Boolean).join('\n'))
 }
 
-export function matchesTaskInfoFilters(task: TaskInfo, filters: TaskFilterValues, regex?: RegExp, includeAssignees = true) {
-  const commentValues = (task.comments ?? []).flatMap((comment) => [comment.author, comment.body, comment.editedBy])
-  const assigneeValues = includeAssignees ? task.assignees : []
-  return (
-    matchesPriority(task.priority, filters.priorityFilter) &&
-    matchesType(task.type, filters.typeFilter) &&
-    matchesAssignee(includeAssignees ? task.assignees : undefined, includeAssignees ? filters.assigneeFilter : 'all') &&
-    matchesLabel(task.labels, filters.labelFilter) &&
-    matchesState(task.archived, filters.stateFilter) &&
-    matchesRegex(regex, [task.id, task.uid, task.title, task.description, task.columnId, task.columnTitle, task.columnStatus, task.columnIcon, task.priority, task.type, ...assigneeValues, ...(task.labels ?? []), ...commentValues])
-  )
-}
-
 export function matchesKanbanCardFilters(card: KanbanCard, column: Pick<KanbanColumn, 'id' | 'title' | 'status'>, filters: TaskFilterValues, regex?: RegExp, includeAssignees = true) {
   const commentValues = (card.comments ?? []).flatMap((comment) => [comment.author, comment.body, comment.editedBy])
   const assigneeValues = includeAssignees ? card.assignees ?? [] : []
@@ -98,8 +81,4 @@ export function matchesKanbanCardFilters(card: KanbanCard, column: Pick<KanbanCo
     matchesState(card.archived, filters.stateFilter) &&
     matchesRegex(regex, [card.id, card.uid, card.title, card.description, column.id, column.title, column.status, card.priority, card.type, ...assigneeValues, ...(card.labels ?? []), ...commentValues])
   )
-}
-
-export function matchesBoardSearch(regex: RegExp | undefined, title: string, path: string) {
-  return matchesRegex(regex, [title, path])
 }

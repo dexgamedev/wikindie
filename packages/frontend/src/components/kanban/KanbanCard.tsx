@@ -5,71 +5,14 @@ import { cardTypeLabel } from '../../lib/cardType'
 import { setActiveDragSource } from '../../lib/kanban'
 import { priorityColor, priorityDotClass, priorityLabel } from '../../lib/priority'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
+import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
 import { AssigneeStack } from '../ui/AssigneeBadges'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
+import { DueBadge } from '../ui/DueBadge'
 import { PageIcon } from '../ui/PageIcon'
+import { formatShortAge } from '../../lib/age'
 import { KanbanCardDialog } from './KanbanCardDialog'
-
-type DueBadge = { label: string; tone: string }
-
-const formatTime = (date: Date) =>
-  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-
-const formatOverdueDuration = (ms: number) => {
-  const mins = Math.floor(ms / 60000)
-  if (mins < 60) return `${Math.max(mins, 1)}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  return `${Math.floor(hours / 24)}d`
-}
-
-const pluralDays = (n: number) => `${n} ${n === 1 ? 'Day' : 'Days'}`
-
-function getDueBadge(dueAt: string, now: Date = new Date()): DueBadge {
-  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dueAt)
-  const d = new Date(dueAt)
-
-  const dueDay = isDateOnly
-    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const today = isDateOnly
-    ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-    : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-
-  const diff = Math.round((dueDay - today) / 86400000)
-
-  // Timed due dates are overdue as soon as the timestamp passes
-  const msLeft = d.getTime() - now.getTime()
-  const isTimePastDue = !isDateOnly && msLeft < 0
-
-  const neutral = 'border-border bg-input text-text-muted'
-  const warning = 'border-warning/35 bg-warning/10 text-warning'
-  const danger = 'border-danger/35 bg-danger/10 text-danger'
-
-  if (isTimePastDue) {
-    return {
-      label: diff < 0 ? `${pluralDays(Math.abs(diff))} Overdue` : `${formatOverdueDuration(-msLeft)} Overdue`,
-      tone: danger,
-    }
-  }
-
-  if (diff <= 1) {
-    const timeStr = isDateOnly ? '' : ` (${formatTime(d)})`
-    if (diff === 1) return { label: 'Due Tomorrow', tone: neutral }
-    if (diff === 0) return { label: `Due Today${timeStr}`, tone: warning }
-    return { label: `${pluralDays(Math.abs(diff))} Overdue`, tone: danger }
-  }
-
-  return {
-    label: `Due ${d.toLocaleDateString('en-US', {
-      timeZone: isDateOnly ? 'UTC' : undefined,
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    })}`,
-    tone: neutral,
-  }
-}
+import { cardOpenProps } from './roundtable/parts'
 
 export function KanbanCard({
   card,
@@ -96,7 +39,7 @@ export function KanbanCard({
   users: string[]
   onMove: (fromColumn: number, fromCard: number, toColumn: number) => void
   onUpdate: (board: KanbanBoard) => void
-  onAddComment: (input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string }) => Promise<void>
+  onAddComment: (input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string; clearWaiting?: boolean }) => Promise<void>
   onUpdateComment: (commentId: string, body: string) => Promise<void>
   onDeleteComment: (commentId: string) => Promise<void>
 }) {
@@ -138,16 +81,16 @@ export function KanbanCard({
     setDialogOpen(true)
   }
 
-  const isDone = board.columns[columnIndex]?.status === 'done'
-  const showDueBadge = !!card.dueAt && !card.archived && !isDone
-  const dueBadge = card.dueAt && !card.archived && !isDone ? getDueBadge(card.dueAt) : null
+  const columnStatus = board.columns[columnIndex]?.status
+  const agent = cardAgentName(card, columnStatus === 'done' ? 'shipped' : card.waiting ? 'waiting' : 'active')
+  const stamp = columnStatus === 'done' ? card.completedAt : columnStatus === 'in_progress' ? card.startedAt : undefined
 
   return (
     <>
       <article
-        className="relative rounded-md border border-border bg-card px-3 py-3 shadow-sm shadow-shadow hover:border-accent sm:px-4 sm:py-4"
+        className={`relative cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 shadow-hard-sm outline-none transition hover:-translate-y-0.5 hover:border-accent hover:shadow-hard focus-visible:border-accent ${card.waiting ? 'border-note-amber-edge bg-note-amber' : columnStatus === 'in_progress' ? 'border-note-sage-edge bg-note-sage' : 'border-edge bg-card'}`}
         draggable={editable}
-        onClick={openDialog}
+        {...cardOpenProps(card.title, openDialog)}
         onDragEnd={(event) => {
           event.stopPropagation()
           setActiveDragSource(null)
@@ -164,89 +107,96 @@ export function KanbanCard({
           event.dataTransfer.setData('text/plain', `${columnIndex}:${cardIndex}`)
         }}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="block min-w-0 text-left text-sm text-text">
-              {(card.id || showDueBadge || card.archived || labels.length > 0) && (
-                <span className="mb-1 flex flex-wrap gap-1">
-                  {dueBadge && (<span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${dueBadge.tone}`}>{dueBadge.label}</span>)}
-                  {card.id && <span className="rounded-full border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{card.id}</span>}
-                  {card.archived && <span className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">Archived</span>}
-                  {labels.slice(0, 3).map((label) => <span key={label} className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">#{label}</span>)}
-                  {labels.length > 3 && <span className="rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold text-text-muted">+{labels.length - 3}</span>}
+              {(card.id || card.archived || labels.length > 0 || (card.dueAt && columnStatus !== 'done')) && (
+                <span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-text-muted">
+                  {card.id && <span className="font-semibold text-text-link">{card.id}</span>}
+                  {card.archived && <span>archived</span>}
+                  <DueBadge dueAt={card.dueAt} hidden={card.archived || columnStatus === 'done'} />
+                  {labels.slice(0, 3).map((label) => <span key={label}>#{label}</span>)}
+                  {labels.length > 3 && <span>+{labels.length - 3}</span>}
                 </span>
               )}
               <span className="flex min-w-0 items-start gap-1.5">
                 {card.priority && <span className={`${priorityDotClass} ${priorityColor(card.priority)}`} title={priorityLabel(card.priority)} />}
-                <CardTypeIcon className="mt-[3px] size-3.5" title={`${cardTypeLabel(card.type)} card`} type={card.type} />
-                <span className="block min-w-0 break-words">{card.title}</span>
+                {card.type === 'bug' && <CardTypeIcon className="mt-[3px] size-3.5" title={`${cardTypeLabel(card.type)} card`} type={card.type} />}
+                <span className="block min-w-0 break-words font-display font-bold leading-snug text-text-heading">{card.title}</span>
               </span>
-              {(card.description || commentCount > 0) && (
-                <span className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-text-muted">
-                  {card.description && <span className="whitespace-nowrap">Has details</span>}
-                  {commentCount > 0 && <span className="whitespace-nowrap">{commentCount} comment{commentCount === 1 ? '' : 's'}</span>}
-                </span>
+              {card.waiting && (
+                <p className="mt-1.5 rounded-xl bg-card/70 px-2.5 py-1.5 text-xs font-medium leading-snug text-text-heading">
+                  {card.waiting.question}
+                </p>
               )}
+              {columnStatus === 'done' && card.summary && <span className="mt-1 line-clamp-2 text-xs text-text-muted">{card.summary}</span>}
             </div>
           </div>
-          {(editable || assignees.length > 0) && (
-            <div className="flex shrink-0 flex-col items-end gap-2">
-              {editable && (
-                <div onClick={(event) => event.stopPropagation()}>
-                  <ActionMenu label="Card actions">
-                    {({ close }) => (
+          {editable && (
+            <div className="-mr-2 -mt-1 shrink-0" onClick={(event) => event.stopPropagation()}>
+              <ActionMenu label="Card actions">
+                {({ close }) => (
+                  <>
+                    <ActionMenuItem onSelect={() => { setDialogOpen(true); close() }}>
+                      <Pencil size={14} /> Edit details
+                    </ActionMenuItem>
+
+                    {board.columns.length > 1 && (
                       <>
-                        <ActionMenuItem onSelect={() => { setDialogOpen(true); close() }}>
-                          <Pencil size={14} /> Edit details
-                        </ActionMenuItem>
-
-                        {board.columns.length > 1 && (
-                          <>
-                            <div className="my-1 border-t border-border" />
-                            <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">Move to column</div>
-                            {board.columns.map((column, targetIndex) => (
-                              <button
-                                key={`${column.id}-${targetIndex}`}
-                                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text hover:bg-accent/10 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
-                                disabled={targetIndex === columnIndex}
-                                onClick={() => { moveToColumn(targetIndex); close() }}
-                                type="button"
-                              >
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <PageIcon icon={column.icon} fallback="column" className="size-4 shrink-0" />
-                                  <span className="min-w-0 truncate">{column.title}</span>
-                                </span>
-                                {targetIndex === columnIndex && <Check size={13} className="shrink-0 text-accent" />}
-                              </button>
-                            ))}
-                          </>
-                        )}
-
                         <div className="my-1 border-t border-border" />
-                        <ActionMenuItem onSelect={() => { toggleArchived(); close() }}>
-                          {card.archived ? <RotateCcw size={14} /> : <Archive size={14} />} {card.archived ? 'Restore' : 'Archive'}
-                        </ActionMenuItem>
-
-                        <div className="my-1 border-t border-border" />
-                        <ActionMenuItem danger onSelect={() => { removeCard(); close() }}>
-                          <Trash2 size={14} /> Remove
-                        </ActionMenuItem>
+                        <div className="px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">Move to column</div>
+                        {board.columns.map((column, targetIndex) => (
+                          <button
+                            key={`${column.id}-${targetIndex}`}
+                            className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm text-text hover:bg-accent/10 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+                            disabled={targetIndex === columnIndex}
+                            onClick={() => { moveToColumn(targetIndex); close() }}
+                            type="button"
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <PageIcon icon={column.icon} fallback="column" className="size-4 shrink-0" />
+                              <span className="min-w-0 truncate">{column.title}</span>
+                            </span>
+                            {targetIndex === columnIndex && <Check size={13} className="shrink-0 text-accent" />}
+                          </button>
+                        ))}
                       </>
                     )}
-                  </ActionMenu>
-                </div>
-              )}
-              <AssigneeStack assignees={assignees} />
+
+                    <div className="my-1 border-t border-border" />
+                    <ActionMenuItem onSelect={() => { toggleArchived(); close() }}>
+                      {card.archived ? <RotateCcw size={14} /> : <Archive size={14} />} {card.archived ? 'Restore' : 'Archive'}
+                    </ActionMenuItem>
+
+                    <div className="my-1 border-t border-border" />
+                    <ActionMenuItem danger onSelect={() => { removeCard(); close() }}>
+                      <Trash2 size={14} /> Remove
+                    </ActionMenuItem>
+                  </>
+                )}
+              </ActionMenu>
             </div>
           )}
         </div>
+        {(agent || stamp || commentCount > 0 || assignees.length > 0) && (
+          <div className="mt-1.5 flex min-w-0 items-center gap-2 font-mono text-[11px] text-text-muted">
+            {agent && <AgentBadge className="min-w-0" compact live={columnStatus === 'in_progress'} name={agent} />}
+            {stamp && <span className="shrink-0">{formatShortAge(stamp)}</span>}
+            {commentCount > 0 && <span className="shrink-0">{commentCount} note{commentCount === 1 ? '' : 's'}</span>}
+            <AssigneeStack assignees={assignees} className="ml-auto" size="size-5" />
+          </div>
+        )}
       </article>
       <KanbanCardDialog
         card={card}
         editable={editable}
         availableLabels={availableLabels}
+        columns={board.columns}
+        columnIndex={columnIndex}
+        onMoveColumn={moveToColumn}
+        onDismissWaiting={() => updateCard({ waiting: undefined })}
         onClose={() => setDialogOpen(false)}
-        onAddComment={(body) => onAddComment({ taskId: card.id, cardUid: card.uid, columnId: board.columns[columnIndex].id, index: cardIndex, body })}
+        onAddComment={(body, clearWaiting) => onAddComment({ taskId: card.id, cardUid: card.uid, columnId: board.columns[columnIndex].id, index: cardIndex, body, clearWaiting })}
         onUpdateComment={onUpdateComment}
         onDeleteComment={onDeleteComment}
         onSave={updateCard}

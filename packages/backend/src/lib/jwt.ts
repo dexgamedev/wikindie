@@ -20,6 +20,7 @@ export interface SessionUser {
   id: string
   username: string
   role: Role
+  apiKeyLabel?: string
 }
 
 export function isRole(value: unknown): value is Role {

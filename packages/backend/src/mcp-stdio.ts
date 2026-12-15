@@ -31,9 +31,13 @@ async function main() {
     process.exit(1)
   }
 
+  const agentName = process.env.WIKINDIE_AGENT?.trim()
+  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` }
+  if (agentName) headers['X-Wikindie-Agent'] = agentName
+
   const stdio = new StdioServerTransport()
   const http = new StreamableHTTPClientTransport(mcpUrl(), {
-    requestInit: { headers: { Authorization: `Bearer ${apiKey}` } },
+    requestInit: { headers },
   })
 
   stdio.onerror = (error) => console.error('Wikindie MCP stdio error:', error)

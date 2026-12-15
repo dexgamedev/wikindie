@@ -1,14 +1,20 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, X } from 'lucide-react'
-import type { CardPriority, CardType, KanbanCard as Card, TaskComment } from '../../lib/api'
-import { cardTypeOptions } from '../../lib/cardType'
+import { Bot, Calendar, X } from 'lucide-react'
+import type { CardPriority, CardType, KanbanCard as Card, KanbanColumn, TaskComment } from '../../lib/api'
+import { cardTypeLabel, cardTypeOptions } from '../../lib/cardType'
+import { addDaysLocal, dueQuickPicks, joinDueAt, splitDueAt } from '../../lib/dueDate'
+import { isDoneColumn } from '../../lib/kanban'
 import { priorityColor } from '../../lib/priority'
 import { useGuestMode } from '../../lib/store'
 import { MarkdownPreview } from '../editor/MarkdownPreview'
+import { formatShortAge } from '../../lib/age'
+import { AgentBadge } from '../ui/AgentBadge'
 import { Button } from '../ui/Button'
 import { UserIconBadge } from '../ui/AssigneeBadges'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
+import { SelectMenu } from '../ui/SelectMenu'
+import { ZoneHeader } from '../ui/ZoneHeader'
 
 const BlockEditor = lazy(() => import('../editor/BlockEditor').then((module) => ({ default: module.BlockEditor })))
 
@@ -16,30 +22,29 @@ const priorityOptions: Array<{ value: CardPriority | 'none'; label: string }> = 
   { value: 'high', label: 'High' },
   { value: 'medium', label: 'Medium' },
   { value: 'low', label: 'Low' },
-  { value: 'none', label: 'None' },
+  { value: 'none', label: 'No priority' },
 ]
 
 const reservedLabelNames = new Set(['high', 'medium', 'low'])
 
-function parseLabelInput(value: string) {
-  return [...new Set(value
-    .split(/[\s,]+/)
-    .map((label) => label.trim().replace(/^#/, '').toLowerCase())
-    .filter((label) => /^[a-z0-9][a-z0-9_.-]*$/.test(label) && !reservedLabelNames.has(label)))]
-}
-
-function reservedLabelInput(value: string) {
+function splitLabelInput(value: string) {
   return value
     .split(/[\s,]+/)
     .map((label) => label.trim().replace(/^#/, '').toLowerCase())
-    .find((label) => reservedLabelNames.has(label))
+    .filter(Boolean)
 }
+
+function reservedLabelError(label: string) {
+  return `"${label}" is reserved for priority. Use the priority pill instead.`
+}
+
+const pill = 'inline-flex min-h-7 items-center gap-1.5 rounded-full border-2 border-edge bg-card px-2.5 text-xs font-semibold text-text transition'
 
 function HiddenAuthorBadge() {
   return (
     <span
       aria-label="Author hidden for guests"
-      className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-input text-[10px] font-bold text-text-muted shadow-sm shadow-shadow"
+      className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-input text-[9px] font-bold text-text-muted"
       title="Author hidden for guests"
     >
       <span aria-hidden className="select-none blur-[2px]">ID</span>
@@ -47,12 +52,21 @@ function HiddenAuthorBadge() {
   )
 }
 
+function fullDate(iso: string) {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
 export function KanbanCardDialog({
   card,
   editable,
   availableLabels,
+  columns,
+  columnIndex,
   onClose,
   onSave,
+  onMoveColumn,
+  onDismissWaiting,
   onAddComment,
   onUpdateComment,
   onDeleteComment,
@@ -63,9 +77,13 @@ export function KanbanCardDialog({
   card: Card
   editable: boolean
   availableLabels: string[]
+  columns?: KanbanColumn[]
+  columnIndex?: number
   onClose: () => void
   onSave: (patch: Partial<Card>) => void
-  onAddComment?: (body: string) => Promise<void>
+  onMoveColumn?: (targetColumnIndex: number) => void
+  onDismissWaiting?: () => void
+  onAddComment?: (body: string, clearWaiting?: boolean) => Promise<void>
   onUpdateComment?: (commentId: string, body: string) => Promise<void>
   onDeleteComment?: (commentId: string) => Promise<void>
   open: boolean
@@ -76,33 +94,48 @@ export function KanbanCardDialog({
   const backdropPointerDown = useRef(false)
   const [title, setTitle] = useState(card.title)
   const [description, setDescription] = useState(card.description ?? '')
+  const [summary, setSummary] = useState(card.summary ?? '')
+  const [agent, setAgent] = useState(card.agent ?? card.startedBy ?? '')
+  const [editingAgent, setEditingAgent] = useState(false)
   const [priority, setPriority] = useState<CardPriority | undefined>(card.priority)
-  const [dueAt, setDueAt] = useState<string | undefined>(card.dueAt);
+  const [dueAt, setDueAt] = useState<string | undefined>(card.dueAt)
   const [cardType, setCardType] = useState<CardType>(card.type ?? 'task')
   const [assignees, setAssignees] = useState<string[]>(card.assignees ?? [])
-  const [labels, setLabels] = useState((card.labels ?? []).join(', '))
+  const [labels, setLabels] = useState<string[]>(card.labels ?? [])
+  const [tagDraft, setTagDraft] = useState('')
   const [labelError, setLabelError] = useState('')
   const [commentBody, setCommentBody] = useState('')
+  const [waitingReply, setWaitingReply] = useState('')
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
   const [editingCommentBody, setEditingCommentBody] = useState('')
   const [commentBusy, setCommentBusy] = useState(false)
-  const labelOptions = [...new Set(availableLabels)].filter((label) => !reservedLabelNames.has(label)).sort((a, b) => a.localeCompare(b))
+  const labelOptions = [...new Set(availableLabels)].filter((label) => !reservedLabelNames.has(label) && !labels.includes(label)).sort((a, b) => a.localeCompare(b))
+  // Oldest first, keyed on creation so an edit does not reorder the thread.
   const comments = [...(card.comments ?? [])].sort((left, right) => {
-    const leftTime = new Date(left.updatedAt ?? left.createdAt).getTime()
-    const rightTime = new Date(right.updatedAt ?? right.createdAt).getTime()
-    return (Number.isNaN(rightTime) ? 0 : rightTime) - (Number.isNaN(leftTime) ? 0 : leftTime)
+    const leftTime = Date.parse(left.createdAt)
+    const rightTime = Date.parse(right.createdAt)
+    return (Number.isNaN(leftTime) ? 0 : leftTime) - (Number.isNaN(rightTime) ? 0 : rightTime)
   })
+  const column = columns && columnIndex !== undefined ? columns[columnIndex] : undefined
+  const inDone = Boolean(card.completedAt) || (column ? isDoneColumn(column) : false)
+  const datalistId = `card-labels-${card.uid ?? card.id ?? 'new'}`
 
   useEffect(() => {
     if (!open) return
     setTitle(card.title)
     setDescription(card.description ?? '')
+    setSummary(card.summary ?? '')
+    setAgent(card.agent ?? card.startedBy ?? '')
+    setEditingAgent(false)
     setPriority(card.priority)
+    setDueAt(card.dueAt)
     setCardType(card.type ?? 'task')
     setAssignees(card.assignees ?? [])
-    setLabels((card.labels ?? []).join(', '))
+    setLabels(card.labels ?? [])
+    setTagDraft('')
     setLabelError('')
     setCommentBody('')
+    setWaitingReply('')
     setEditingCommentId(null)
     setEditingCommentBody('')
   }, [card, open])
@@ -110,7 +143,9 @@ export function KanbanCardDialog({
   useEffect(() => {
     if (!open) return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      event.preventDefault() // tells a sheet underneath to stay open
+      onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -118,123 +153,100 @@ export function KanbanCardDialog({
 
   if (!open) return null
 
-  const toggleAssignee = (username: string) => {
-    setAssignees((current) => (current.includes(username) ? current.filter((assignee) => assignee !== username) : [...current, username]))
+  // Merges typed tags into the chip list. Returns null when a reserved or invalid tag blocks it.
+  const mergeTags = (value: string) => {
+    const tags = splitLabelInput(value)
+    const reserved = tags.find((tag) => reservedLabelNames.has(tag))
+    if (reserved) {
+      setLabelError(reservedLabelError(reserved))
+      return null
+    }
+    const invalid = tags.find((tag) => !/^[a-z0-9][a-z0-9_.-]*$/.test(tag))
+    if (invalid) {
+      setLabelError(`"${invalid}" is not a valid tag. Use letters, numbers, dot, dash or underscore.`)
+      return null
+    }
+    setLabelError('')
+    return [...new Set([...labels, ...tags])]
   }
 
-  const addExistingLabel = (label: string) => {
-    if (!label) return
-    if (reservedLabelNames.has(label)) {
-      setLabelError(`"${label}" is reserved for priority. Use the priority field instead.`)
-      return
-    }
-    const nextLabels = parseLabelInput(labels)
-    if (!nextLabels.includes(label)) nextLabels.push(label)
-    setLabels(nextLabels.join(', '))
-    setLabelError('')
+  const commitTagDraft = () => {
+    if (!tagDraft.trim()) return
+    const next = mergeTags(tagDraft)
+    if (!next) return
+    setLabels(next)
+    setTagDraft('')
   }
 
   const save = () => {
     if (!editable) return
     const cleanTitle = title.trim().replace(/\s+/g, ' ')
     if (!cleanTitle) return
-    const reservedLabel = reservedLabelInput(labels)
-    if (reservedLabel) {
-      setLabelError(`"${reservedLabel}" is reserved for priority. Use the priority field instead.`)
-      return
-    }
+    const nextLabels = tagDraft.trim() ? mergeTags(tagDraft) : labels
+    if (!nextLabels) return
     onSave({
       title: cleanTitle,
       description: description.trimEnd() || undefined,
+      summary: summary.trim() || undefined,
+      agent: agent.trim() || undefined,
       priority,
-      dueAt: dueAt,
+      dueAt,
       type: cardType,
       assignees,
-      labels: parseLabelInput(labels),
+      labels: nextLabels,
     })
     onClose()
   }
 
-  const addComment = async () => {
-    const body = commentBody.trim()
-    if (!editable || !body || !onAddComment) return
+  const runComment = async (task: () => Promise<void>) => {
     setCommentBusy(true)
     try {
-      await onAddComment(body)
-      setCommentBody('')
+      await task()
     } finally {
       setCommentBusy(false)
     }
   }
 
-  const saveComment = async (commentId: string) => {
+  const replyToWaiting = () => {
+    const body = waitingReply.trim()
+    if (!editable || !body || !onAddComment) return
+    void runComment(async () => {
+      await onAddComment(body, true)
+      setWaitingReply('')
+    })
+  }
+
+  const addComment = () => {
+    const body = commentBody.trim()
+    if (!editable || !body || !onAddComment) return
+    void runComment(async () => {
+      await onAddComment(body, Boolean(card.waiting))
+      setCommentBody('')
+    })
+  }
+
+  const saveComment = (commentId: string) => {
     const body = editingCommentBody.trim()
     if (!editable || !body || !onUpdateComment) return
-    setCommentBusy(true)
-    try {
+    void runComment(async () => {
       await onUpdateComment(commentId, body)
       setEditingCommentId(null)
       setEditingCommentBody('')
-    } finally {
-      setCommentBusy(false)
-    }
+    })
   }
 
-  const deleteComment = async (commentId: string) => {
+  const deleteComment = (commentId: string) => {
     if (!editable || !onDeleteComment) return
-    setCommentBusy(true)
-    try {
-      await onDeleteComment(commentId)
-    } finally {
-      setCommentBusy(false)
-    }
+    void runComment(() => onDeleteComment(commentId))
   }
 
-  const formatCommentTime = (comment: TaskComment) => {
-    const date = new Date(comment.updatedAt ?? comment.createdAt)
-    const label = Number.isNaN(date.getTime())
-      ? (comment.updatedAt ?? comment.createdAt)
-      : date.toLocaleString('en-US', {
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-      }).replace(/:(\d{2})\s/, '.$1 ')
-    return comment.updatedAt ? `${label} edited` : label
-  }
-
-  const splitDue = (due?: string) => {
-    const [date = '', time = ''] = due?.split('T') ?? []
-    return { date, time }
-  }
-
-  const joinDue = (date: string, time: string) => (time ? `${date}T${time}` : date)
-  const { date: dueDate, time: dueTime } = splitDue(dueAt)
-
-  function addDaysLocal(days: number): string {
-    const d = new Date()
-    d.setDate(d.getDate() + days)
-    const yyyy = d.getFullYear()
-    const mm = String(d.getMonth() + 1).padStart(2, '0')
-    const dd = String(d.getDate()).padStart(2, '0')
-    return `${yyyy}-${mm}-${dd}` // local date, not toISOString() (that's UTC)
-  }
-  const quickPicks = [
-    { value: 'today', label: 'Today', days: 0 },
-    { value: 'tomorrow', label: 'Tomorrow', days: 1 },
-    { value: 'in 2 Days', label: 'In 2 Days', days: 2 },
-    { value: 'in 1 Week', label: 'In 1 Week', days: 7 },
-    { value: 'in 2 Weeks', label: 'In 2 Weeks', days: 14 },
-    { value: 'in 1 Month', label: 'In 1 Month', days: 31 },
-    { value: 'in 2 Months', label: 'In 2 Months', days: 62 },
-    { value: 'in 1 Year', label: 'In 1 Year', days: 365 },
-  ]
+  const commentStamp = (comment: TaskComment) => `${formatShortAge(comment.createdAt)}${comment.updatedAt ? ' · edited' : ''}`
+  const canMove = editable && columns && columns.length > 1 && columnIndex !== undefined && onMoveColumn
+  const unassignedUsers = users.filter((username) => !assignees.includes(username))
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-start overflow-y-auto bg-overlay p-3 sm:p-6"
+      className="fixed inset-0 z-50 grid place-items-start overflow-y-auto bg-overlay p-3 font-sans text-text backdrop-blur-[2px] sm:p-6"
       onPointerDown={(event) => {
         backdropPointerDown.current = event.target === event.currentTarget
       }}
@@ -244,217 +256,332 @@ export function KanbanCardDialog({
       }}
     >
       <section
+        aria-label={card.title}
         aria-modal="true"
-        className="mx-auto mt-8 flex max-h-[calc(100dvh-4rem)] w-full max-w-3xl flex-col overflow-hidden rounded-md border border-border bg-input shadow-lg shadow-heavy"
+        className="relative mx-auto mt-6 mb-2 flex max-h-[calc(100dvh-3rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[3px] border-hero-edge bg-card shadow-hard-lg"
         role="dialog"
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-panel px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Task editor</p>
-            <h2 className="truncate text-lg font-semibold text-text">{card.id ? `[${card.id}] ` : ''}{card.title}</h2>
-          </div>
+        <ZoneHeader className="px-4 py-2 sm:px-7" count={card.id || undefined} dot={cardType === 'bug' ? 'bg-danger' : 'bg-accent'} title={cardTypeLabel(cardType)}>
           <button
-            aria-label="Close task editor"
-            className="grid size-9 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
+            aria-label="Close task"
+            className="grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] border-edge bg-card text-text-muted transition hover:text-text-heading"
             onClick={onClose}
             type="button"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
+        </ZoneHeader>
 
+        <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-7 sm:pt-6">
+          {/* Metadata pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {canMove ? (
+              <SelectMenu
+                ariaLabel="Column"
+                onChange={(value) => onMoveColumn(Number(value))}
+                options={columns.map((option, index) => ({ value: String(index), label: option.title }))}
+                value={String(columnIndex)}
+              />
+            ) : column ? (
+              <span className={pill}>{column.title}</span>
+            ) : null}
 
-        </header>
-
-        <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto p-4">
-          {card.id && <div className="mb-3 inline-flex rounded-full border border-accent/35 bg-accent/10 px-2.5 py-1 text-xs font-semibold text-accent">{card.id}</div>}
-
-          <label className="mb-4 grid gap-1.5 text-sm font-medium text-text">
-            Name
-            <input
-              autoFocus
-              className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+            <button
+              className={`${pill} ${cardType === 'bug' ? 'border-danger/50 text-danger' : ''} enabled:hover:border-accent disabled:cursor-default`}
               disabled={!editable}
-              onChange={(event) => setTitle(event.target.value)}
-              value={title}
+              onClick={() => setCardType(cardTypeOptions.find((option) => option.value !== cardType)?.value ?? 'task')}
+              title={editable ? 'Switch task or bug' : undefined}
+              type="button"
+            >
+              <CardTypeIcon className="size-3.5" type={cardType} />
+              {cardTypeLabel(cardType)}
+            </button>
+
+            <SelectMenu
+              ariaLabel="Priority"
+              disabled={!editable}
+              onChange={(value) => setPriority(value === 'none' ? undefined : value as CardPriority)}
+              options={priorityOptions.map((option) => ({
+                value: option.value,
+                label: option.label,
+                dotClass: priorityColor(option.value === 'none' ? undefined : option.value),
+              }))}
+              value={priority ?? 'none'}
             />
-          </label>
 
-          <div className="mb-4 grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5 text-sm font-medium text-text">
-              Type
-              <div className="flex rounded-md border border-border bg-card p-0.5">
-                {cardTypeOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-sm font-normal transition disabled:cursor-default ${cardType === option.value ? 'bg-accent/15 text-text' : 'text-text-muted hover:text-text'}`}
-                    disabled={!editable}
-                    onClick={() => setCardType(option.value)}
-                    type="button"
-                  >
-                    <CardTypeIcon className="size-4" type={option.value} />
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="grid gap-1.5 text-sm font-medium text-text">
-              Priority
-              <div className="flex items-center gap-2">
-                <span
-                  aria-hidden
-                  className={`inline-block size-3 shrink-0 rounded-full ${priorityColor(priority)}`}
-                />
-                <select
-                  className="min-w-0 flex-1 rounded-md border border-border bg-card px-3 py-2 text-sm font-normal text-text outline-none transition focus:border-accent disabled:opacity-70"
-                  disabled={!editable}
-                  onChange={(event) => setPriority(event.target.value === 'none' ? undefined : event.target.value as CardPriority)}
-                  value={priority ?? 'none'}
-                >
-                  {priorityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </div>
-            </label>
-
-            <div className="grid gap-1.5 text-sm font-medium text-text sm:col-span-3">
-              <div className="flex h-5 items-center gap-1">
-                <span>Due Date</span>
-                {editable && dueAt && (
-                  <button
-                    type="button"
-                    aria-label="Clear due date"
-                    title="Clear due date"
-                    className="rounded p-0.5 text-text/40 transition hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    onClick={() => setDueAt(undefined)}
-                  >
-                    (Clear)
-                  </button>
-                )}
-              </div>
-
-              <div className={`grid gap-2 ${editable ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-
-                {editable && (
-                  <select
-                    aria-label="Due date shortcuts"
-                    className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent"
-                    onChange={(event) => {
-                      const pick = quickPicks.find((p) => p.value === event.target.value)
-                      if (pick) setDueAt(joinDue(addDaysLocal(pick.days), dueTime))
-                    }}
-                    value={
-                      dueDate
-                        ? quickPicks.find((p) => addDaysLocal(p.days) === dueDate)?.value ?? ''
-                        : ''
-                    }
-                  >
-                    <option value="" disabled>Quick Pick</option>
-                    {quickPicks.map((p) => (
-                      <option key={p.value} value={p.value}>{p.label}</option>
-                    ))}
-                  </select>
-                )}
-
+            {!isGuestMode && (
+              editingAgent && editable ? (
                 <input
-                  type="date"
+                  aria-label="Agent identifier"
+                  autoFocus
+                  className="min-h-7 w-32 rounded-full border-[1.5px] border-accent bg-input px-2.5 font-mono text-[11px] text-text outline-none placeholder:text-text-muted"
+                  onBlur={() => setEditingAgent(false)}
+                  onChange={(event) => setAgent(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === 'Escape') {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setEditingAgent(false)
+                    }
+                  }}
+                  placeholder="claude, codex..."
+                  value={agent}
+                />
+              ) : agent.trim() ? (
+                <span className="inline-flex items-center gap-1">
+                  <button
+                    className="rounded-full"
+                    disabled={!editable}
+                    onClick={() => setEditingAgent(true)}
+                    title={editable ? 'Change agent' : undefined}
+                    type="button"
+                  >
+                    <AgentBadge name={agent} />
+                  </button>
+                  {editable && (
+                    <button
+                      aria-label="Clear agent"
+                      className="grid size-5 place-items-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text"
+                      onClick={() => setAgent('')}
+                      type="button"
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </span>
+              ) : editable ? (
+                <button
+                  className="inline-flex min-h-7 items-center gap-1 rounded-full border-[1.5px] border-dashed border-edge px-2.5 font-mono text-[11px] text-text-muted transition hover:border-accent hover:text-text"
+                  onClick={() => setEditingAgent(true)}
+                  type="button"
+                >
+                  <Bot size={11} /> + agent
+                </button>
+              ) : null
+            )}
+
+            {labels.map((label) => (
+              <span key={label} className="inline-flex min-h-7 items-center gap-1 rounded-full bg-surface px-2.5 font-mono text-[11px] font-medium text-text-muted">
+                #{label}
+                {editable && (
+                  <button aria-label={`Remove tag ${label}`} className="-mr-1 grid size-4 place-items-center rounded-full hover:bg-surface-hover hover:text-text" onClick={() => setLabels((current) => current.filter((item) => item !== label))} type="button">
+                    <X size={10} />
+                  </button>
+                )}
+              </span>
+            ))}
+            {editable && (
+              <>
+                <input
+                  aria-label="Add tag"
+                  className={`min-h-7 w-20 rounded-full border-[1.5px] border-dashed bg-transparent px-2.5 font-mono text-[11px] text-text outline-none placeholder:text-text-muted focus:w-32 focus:border-solid focus:border-accent ${labelError ? 'border-danger' : 'border-edge'} transition-[width]`}
+                  list={datalistId}
+                  onBlur={commitTagDraft}
+                  onChange={(event) => {
+                    setTagDraft(event.target.value)
+                    if (labelError) setLabelError('')
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ',') {
+                      event.preventDefault()
+                      commitTagDraft()
+                    } else if (event.key === 'Backspace' && !tagDraft && labels.length) {
+                      setLabels((current) => current.slice(0, -1))
+                    }
+                  }}
+                  placeholder="+ tag"
+                  value={tagDraft}
+                />
+                <datalist id={datalistId}>
+                  {labelOptions.map((label) => <option key={label} value={label} />)}
+                </datalist>
+              </>
+            )}
+
+            {showAssignees && (
+              <>
+                {assignees.map((username) => (
+                  <span key={username} className="inline-flex min-h-7 items-center gap-1.5 rounded-full border-[1.5px] border-accent/40 bg-accent-soft py-0.5 pl-0.5 pr-2.5 text-xs font-medium text-text">
+                    <UserIconBadge username={username} className="size-5" />
+                    {username}
+                    {editable && (
+                      <button aria-label={`Unassign ${username}`} className="-mr-1 grid size-4 place-items-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text" onClick={() => setAssignees((current) => current.filter((item) => item !== username))} type="button">
+                        <X size={10} />
+                      </button>
+                    )}
+                  </span>
+                ))}
+                {editable && unassignedUsers.length > 0 && (
+                  <SelectMenu
+                    ariaLabel="Assign"
+                    buttonClassName="border-dashed text-text-muted"
+                    onChange={(username) => {
+                      if (username) setAssignees((current) => [...current, username])
+                    }}
+                    options={unassignedUsers.map((username) => ({ value: username, label: `@${username}` }))}
+                    placeholder="+ assign"
+                    value=""
+                  />
+                )}
+              </>
+            )}
+          </div>
+          {labelError && <p className="mt-1.5 text-xs text-danger">{labelError}</p>}
+
+          {/* Due date bar (themed SelectMenu quick-pick + wall-clock date & optional time) */}
+          {(editable || dueAt) && (() => {
+            const { date: dueDate, time: dueTime } = splitDueAt(dueAt)
+            const matchedQuick = dueDate ? dueQuickPicks.find((pick) => addDaysLocal(pick.days) === dueDate)?.value ?? '' : ''
+            const dateInputClass = 'min-h-7 rounded-full border-[1.5px] border-edge bg-input px-2.5 font-mono text-[11px] font-medium text-text outline-none transition focus:border-accent disabled:opacity-70'
+            return (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-text-muted">
+                  <Calendar size={12} className="text-accent" /> Due
+                </span>
+                {editable && (
+                  <SelectMenu
+                    ariaLabel="Due date shortcuts"
+                    buttonClassName="text-text-muted"
+                    onChange={(value) => {
+                      const pick = dueQuickPicks.find((item) => item.value === value)
+                      if (pick) setDueAt(joinDueAt(addDaysLocal(pick.days), dueTime))
+                    }}
+                    options={dueQuickPicks.map((pick) => ({ value: pick.value, label: pick.label }))}
+                    placeholder="Quick pick"
+                    value={matchedQuick}
+                  />
+                )}
+                <input
                   aria-label="Due date"
-                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
+                  className={dateInputClass}
                   disabled={!editable}
                   onChange={(event) => {
                     const date = event.target.value
-                    if (!date) {
-                      setDueAt(undefined)
-                      return
-                    }
-                    setDueAt(joinDue(date, dueTime)) // preserve time if one was picked
+                    setDueAt(date ? joinDueAt(date, dueTime) : undefined)
                   }}
+                  type="date"
                   value={dueDate}
                 />
-
-                <input
-                  type="time"
-                  aria-label="Due time"
-                  className="rounded-md border border-border bg-card px-3 py-2 text-base text-text outline-none transition focus:border-accent disabled:opacity-70"
-                  disabled={!editable}
-                  onChange={(event) => {
-                    const time = event.target.value.slice(0, 5) // guard against HH:mm:ss
-                    setDueAt(joinDue(dueDate || addDaysLocal(0), time)) // empty time -> date-only
-                  }}
-                  value={dueTime}
-                />
-              </div>
-
-              {dueTime && ( //remove once timezones are added
-                <p className="text-xs font-normal text-text/60">
-                  Timezones are not currently supported, time will display as the same time for everyone viewing this page.
-                </p>
-              )}
-            </div>
-
-            {showAssignees && (
-              <div className="grid gap-1.5 text-sm font-small text-text sm:col-span-2">
-                Assignees
-                {users.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {users.map((username) => {
-                      const selected = assignees.includes(username)
-                      return (
-                        <button
-                          key={username}
-                          className={`flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-normal transition disabled:cursor-default ${selected ? 'border-accent bg-accent/15 text-text' : 'border-border text-text-muted hover:border-accent hover:text-text'}`}
-                          disabled={!editable}
-                          onClick={() => toggleAssignee(username)}
-                          type="button"
-                        >
-                          <UserIconBadge username={username} className="size-5" />
-                          <span>{username}</span>
-                          {selected && <Check size={12} className="text-accent" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-sm font-normal text-text-muted">No users found.</p>
+                {(editable || dueTime) && (
+                  <input
+                    aria-label="Due time"
+                    className={dateInputClass}
+                    disabled={!editable}
+                    onChange={(event) => {
+                      const time = event.target.value.slice(0, 5)
+                      setDueAt(joinDueAt(dueDate || addDaysLocal(0), time))
+                    }}
+                    type="time"
+                    value={dueTime}
+                  />
+                )}
+                {editable && dueAt && (
+                  <button
+                    aria-label="Clear due date"
+                    className="inline-flex min-h-7 items-center gap-1 rounded-full border-[1.5px] border-edge bg-surface px-2.5 font-mono text-[11px] font-semibold text-text-muted transition hover:border-danger hover:text-danger"
+                    onClick={() => setDueAt(undefined)}
+                    type="button"
+                  >
+                    <X size={11} /> Clear
+                  </button>
+                )}
+                {dueTime && (
+                  <span className="w-full text-[11px] text-text-muted">
+                    Wall-clock time (same time shown for all viewers).
+                  </span>
                 )}
               </div>
-            )}
-          </div>
+            )
+          })()}
 
-          <label className="mb-4 grid gap-1.5 text-sm font-medium text-text">
-            Labels / sprint
-            {labelOptions.length > 0 && (
-              <select
-                className="rounded-md border border-border bg-card px-3 py-2 text-sm text-text outline-none transition focus:border-accent disabled:opacity-70"
+          {/* Agent question */}
+          {card.waiting && (
+            <div className="mt-4 rounded-3xl border-[2.5px] border-note-amber-edge bg-note-amber px-4 py-3 shadow-hard">
+              <div className="flex items-baseline justify-between gap-2 border-b-[1.5px] border-inline-rule pb-1.5 text-[11px] font-bold uppercase tracking-wider text-on-amber">
+                <span>Needs your answer</span>
+                <span className="font-mono font-medium normal-case">
+                  {card.waiting.by ? `${card.waiting.by} · ` : ''}
+                  {formatShortAge(card.waiting.at)}
+                </span>
+              </div>
+              <p className="mt-1 font-display text-base font-semibold leading-snug text-text-heading">{card.waiting.question}</p>
+              {editable && (onAddComment || onDismissWaiting) && (
+                <div className="mt-2.5 flex flex-wrap items-stretch gap-2">
+                  {onAddComment && (
+                    <>
+                      <input
+                        aria-label="Answer"
+                        className="min-w-0 flex-1 basis-48 rounded-full border-[1.5px] border-note-amber-edge bg-input px-3.5 py-1.5 text-sm text-text outline-none placeholder:text-text-muted focus:border-accent"
+                        disabled={commentBusy}
+                        onChange={(event) => setWaitingReply(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            replyToWaiting()
+                          }
+                        }}
+                        placeholder="Write answer..."
+                        value={waitingReply}
+                      />
+                      <Button disabled={commentBusy || !waitingReply.trim()} onClick={replyToWaiting} type="button" variant="primary">
+                        Reply
+                      </Button>
+                    </>
+                  )}
+                  {onDismissWaiting && (
+                    <Button disabled={commentBusy} onClick={onDismissWaiting} type="button" variant="ghost">
+                      Dismiss
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Title */}
+          <input
+            aria-label="Title"
+            autoFocus={!card.waiting}
+            className="mt-4 w-full border-b-2 border-transparent bg-transparent pb-1 font-display text-2xl font-bold leading-tight text-text-heading outline-none transition placeholder:text-text-muted focus:border-accent/50 disabled:opacity-100 sm:text-[1.7rem]"
+            disabled={!editable}
+            onChange={(event) => setTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                save()
+              }
+            }}
+            placeholder="Task title"
+            value={title}
+          />
+
+          {/* Outcome summary: prominent once shipped or filled, quiet otherwise */}
+          {inDone || summary ? (
+            <label className="mt-3 flex items-center gap-2 rounded-2xl border-[1.5px] border-note-sage-edge bg-note-sage px-3.5 py-2">
+              <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-success">Outcome</span>
+              <input
+                className="min-w-0 flex-1 bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
                 disabled={!editable}
-                onChange={(event) => {
-                  addExistingLabel(event.target.value)
-                  event.target.value = ''
-                }}
-                value=""
-              >
-                <option value="">Add existing label...</option>
-                {labelOptions.map((label) => <option key={label} value={label}>#{label}</option>)}
-              </select>
-            )}
+                onChange={(event) => setSummary(event.target.value)}
+                placeholder="One line for the Shipped log"
+                value={summary}
+              />
+            </label>
+          ) : editable ? (
             <input
-              className={`rounded-md border bg-card px-3 py-2 text-sm text-text outline-none transition focus:border-accent disabled:opacity-70 ${labelError ? 'border-danger' : 'border-border'}`}
-              disabled={!editable}
-              onChange={(event) => {
-                setLabels(event.target.value)
-                if (labelError) setLabelError('')
-              }}
-              placeholder="sprint-06, demo-build"
-              value={labels}
+              aria-label="Outcome summary"
+              className="mt-2 w-full bg-transparent text-sm text-text-muted outline-none placeholder:text-text-muted/70 focus:text-text"
+              onChange={(event) => setSummary(event.target.value)}
+              placeholder="+ Outcome summary"
+              value={summary}
             />
-            <span className="text-xs font-normal text-text-muted">Use comma or space separated labels. Priority labels stay in the priority field.</span>
-            {labelError && <span className="text-xs font-normal text-danger">{labelError}</span>}
-          </label>
+          ) : null}
 
-          <div className="mb-2 text-sm font-medium text-text">Description</div>
-          <div className="overflow-hidden rounded-md border border-border bg-card p-2">
-            <Suspense fallback={<div className="grid min-h-[260px] place-items-center text-sm text-text-muted">Loading editor...</div>}>
+          {/* Description: the hero of the sheet */}
+          <div className="mt-4 rounded-2xl border border-border bg-card p-2 sm:p-3">
+            <Suspense fallback={<div className="grid min-h-[240px] place-items-center text-sm text-text-muted">Loading editor...</div>}>
               <BlockEditor
-                className="min-h-[260px] w-full"
+                className="min-h-[240px] w-full"
                 editable={editable}
                 onChange={setDescription}
                 value={description}
@@ -462,84 +589,93 @@ export function KanbanCardDialog({
             </Suspense>
           </div>
 
-          <section className="mt-5 border-t border-border pt-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-text">Comments</h3>
-              <span className="text-xs text-text-muted">{comments.length.toLocaleString()} total</span>
-            </div>
-            <div className="space-y-3">
-              {comments.map((comment) => {
-                const authorHidden = isGuestMode && !comment.author
-                const authorLabel = comment.author || 'Unknown author'
-                return (
-                  <article key={comment.id} className="rounded-md border border-border bg-card p-3">
-                    <div className="mb-2 flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {authorHidden ? (
-                          <HiddenAuthorBadge />
-                        ) : (
-                          <UserIconBadge username={authorLabel} className="size-7 shrink-0" title={`Comment by ${authorLabel}`} />
-                        )}
-                        <div className="min-w-0">
-                          {authorHidden ? (
-                            <div className="flex min-w-0 items-center gap-2">
-                              <span className="truncate text-sm font-medium text-text">Author hidden</span>
-                              <span className="shrink-0 rounded-full border border-border bg-input px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">Guest view</span>
-                            </div>
-                          ) : (
-                            <div className="truncate text-sm font-medium text-text">{authorLabel}</div>
+          {/* Notes */}
+          <section className="mt-6">
+            <h3 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-text-muted">
+              Notes
+              {comments.length > 0 && <span className="rounded-full bg-surface px-1.5 font-mono font-medium tabular-nums">{comments.length}</span>}
+            </h3>
+            {comments.length > 0 ? (
+              <ol className="divide-y divide-border/70">
+                {comments.map((comment) => {
+                  const authorHidden = isGuestMode && !comment.author
+                  const authorLabel = comment.author || 'Unknown author'
+                  return (
+                    <li key={comment.id} className="group flex gap-2.5 py-3">
+                      {authorHidden ? <HiddenAuthorBadge /> : <UserIconBadge username={authorLabel} className="size-6 shrink-0" title={authorLabel} />}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline gap-2 text-xs">
+                          <span className="truncate font-semibold text-text">{authorHidden ? 'Author hidden' : authorLabel}</span>
+                          <span className="shrink-0 font-mono text-text-muted" title={fullDate(comment.updatedAt ?? comment.createdAt)}>{commentStamp(comment)}</span>
+                          {editable && editingCommentId !== comment.id && (
+                            <span className="ml-auto flex shrink-0 gap-1 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                              <button className="rounded-full px-2 py-0.5 text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60" disabled={commentBusy} onClick={() => { setEditingCommentId(comment.id); setEditingCommentBody(comment.body) }} type="button">Edit</button>
+                              <button className="rounded-full px-2 py-0.5 text-text-muted hover:bg-danger/10 hover:text-danger disabled:opacity-60" disabled={commentBusy} onClick={() => deleteComment(comment.id)} type="button">Delete</button>
+                            </span>
                           )}
-                          <div className="text-xs text-text-muted">{formatCommentTime(comment)}</div>
                         </div>
+                        {editingCommentId === comment.id ? (
+                          <div className="mt-1.5 grid gap-2">
+                            <textarea
+                              autoFocus
+                              className="min-h-20 rounded-2xl border-[1.5px] border-edge bg-input px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
+                              disabled={commentBusy}
+                              onChange={(event) => setEditingCommentBody(event.target.value)}
+                              value={editingCommentBody}
+                            />
+                            <div className="flex justify-end gap-2">
+                              <Button onClick={() => { setEditingCommentId(null); setEditingCommentBody('') }} type="button" variant="ghost">Cancel</Button>
+                              <Button disabled={commentBusy || !editingCommentBody.trim()} onClick={() => saveComment(comment.id)} type="button" variant="primary">Save</Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="mt-0.5 text-sm">
+                            <MarkdownPreview content={comment.body} compact frameless />
+                          </div>
+                        )}
                       </div>
-                      {editable && (
-                        <span className="flex shrink-0 gap-2 text-xs">
-                          <button className="text-accent hover:underline disabled:opacity-60" disabled={commentBusy} onClick={() => { setEditingCommentId(comment.id); setEditingCommentBody(comment.body) }} type="button">Edit</button>
-                          <button className="text-danger hover:underline disabled:opacity-60" disabled={commentBusy} onClick={() => deleteComment(comment.id)} type="button">Remove</button>
-                        </span>
-                      )}
-                    </div>
-                    {editingCommentId === comment.id ? (
-                      <div className="grid gap-2">
-                        <textarea
-                          className="min-h-24 rounded-md border border-border bg-input px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
-                          disabled={commentBusy}
-                          onChange={(event) => setEditingCommentBody(event.target.value)}
-                          value={editingCommentBody}
-                        />
-                        <div className="flex justify-end gap-2">
-                          <Button onClick={() => { setEditingCommentId(null); setEditingCommentBody('') }} type="button">Cancel</Button>
-                          <Button disabled={commentBusy || !editingCommentBody.trim()} onClick={() => saveComment(comment.id)} type="button" variant="primary">Save</Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <MarkdownPreview content={comment.body} compact frameless />
-                    )}
-                  </article>
-                )
-              })}
-              {!comments.length && <p className="rounded-md border border-dashed border-border p-3 text-sm text-text-muted">No comments yet.</p>}
-            </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            ) : (
+              <p className="py-2 text-sm text-text-muted">No notes yet.</p>
+            )}
             {editable && onAddComment && (
-              <div className="mt-3 grid gap-2">
+              <div className="mt-2 flex items-end gap-2 rounded-2xl border-[1.5px] border-edge bg-input p-1.5 pl-3.5 transition focus-within:border-accent">
                 <textarea
-                  className="min-h-24 rounded-md border border-border bg-card px-3 py-2 text-sm text-text outline-none transition focus:border-accent disabled:opacity-70"
+                  aria-label="Add note"
+                  className="max-h-48 min-h-9 flex-1 resize-y bg-transparent py-1.5 text-sm text-text outline-none placeholder:text-text-muted"
                   disabled={commentBusy}
                   onChange={(event) => setCommentBody(event.target.value)}
-                  placeholder="Add a comment"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault()
+                      addComment()
+                    }
+                  }}
+                  placeholder="Add a note..."
+                  rows={1}
                   value={commentBody}
                 />
-                <div className="flex justify-end">
-                  <Button disabled={commentBusy || !commentBody.trim()} onClick={addComment} type="button" variant="primary">Add comment</Button>
-                </div>
+                <Button disabled={commentBusy || !commentBody.trim()} onClick={addComment} type="button" variant="primary">Add</Button>
               </div>
             )}
           </section>
         </div>
 
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-panel px-4 py-3">
-          <Button onClick={onClose}>{editable ? 'Cancel' : 'Close'}</Button>
-          {editable && <Button onClick={save} variant="primary">Save task</Button>}
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-card/60 px-4 py-3 sm:px-7">
+          <div className="min-w-0 font-mono text-[11px] text-text-muted">
+            {card.completedAt ? (
+              <span>Shipped {card.completedBy ? `by ${card.completedBy} · ` : ''}{formatShortAge(card.completedAt)}</span>
+            ) : card.startedAt ? (
+              <span>Started {card.startedBy ? `by ${card.startedBy} · ` : ''}{formatShortAge(card.startedAt)}</span>
+            ) : null}
+          </div>
+          <div className="ml-auto flex gap-2">
+            <Button onClick={onClose} variant="ghost">{editable ? 'Cancel' : 'Close'}</Button>
+            {editable && <Button onClick={save} variant="primary">Save</Button>}
+          </div>
         </footer>
       </section>
     </div>,

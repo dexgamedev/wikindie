@@ -77,6 +77,16 @@ export default function App() {
         }
       />
       <Route
+        path="/atlas"
+        element={
+          <Protected>
+            <AppLayout>
+              <WelcomePage />
+            </AppLayout>
+          </Protected>
+        }
+      />
+      <Route
         path="/page/*"
         element={
           <Protected>

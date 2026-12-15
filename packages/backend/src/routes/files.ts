@@ -6,13 +6,17 @@ import {
   deletePage,
   deleteSection,
   movePage,
+  readAllTasks,
+  readAttentionTasks,
   readPage,
   readTaskOverview,
+  type TaskInfo,
   updatePageMeta,
   upsertSection,
   writePage,
 } from '../lib/files.js'
 import {
+  applyKanbanLifecycle,
   createTaskComment,
   findKanbanCard,
   findKanbanComment,
@@ -24,8 +28,10 @@ import {
   parseKanbanColumnMetadata,
   parseTaskComments,
   parseTaskIdSettings,
+  parseTaskMeta,
   serializeKanban,
   type TaskComment,
+  type TaskMeta,
   withKanbanColumnMetadata,
 } from '../lib/kanban.js'
 import { AppError } from '../lib/errors.js'
@@ -37,7 +43,14 @@ export const filesRouter = Router()
 const joinedPath = (value: unknown) => (Array.isArray(value) ? value.join('/') : String(value ?? ''))
 
 const boardForPage = (page: Awaited<ReturnType<typeof readPage>>) =>
-  normalizeKanbanBoard(parseKanban(page.content), parseTaskIdSettings(page.frontmatter), parseKanbanColumnMetadata(page.frontmatter), true, parseTaskComments(page.frontmatter))
+  normalizeKanbanBoard(
+    parseKanban(page.content),
+    parseTaskIdSettings(page.frontmatter),
+    parseKanbanColumnMetadata(page.frontmatter),
+    true,
+    parseTaskComments(page.frontmatter),
+    parseTaskMeta(page.frontmatter),
+  )
 
 const isGuestRequest = (req: Request) => req.user?.id === 'guest'
 
@@ -48,6 +61,10 @@ function redactBoardForGuest(board: KanbanBoard): KanbanBoard {
       cards: column.cards.map((card) => ({
         ...card,
         assignees: [],
+        agent: undefined,
+        startedBy: undefined,
+        completedBy: undefined,
+        waiting: card.waiting ? { ...card.waiting, by: undefined } : undefined,
         comments: card.comments?.map((comment) => ({ ...comment, author: undefined, editedBy: undefined })),
       })),
     })),
@@ -55,17 +72,33 @@ function redactBoardForGuest(board: KanbanBoard): KanbanBoard {
 }
 
 function redactFrontmatterForGuest(frontmatter: Record<string, unknown>) {
+  let next = frontmatter
   const raw = frontmatter.taskComments
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return frontmatter
-  const redactedComments: Record<string, TaskComment[]> = {}
-  for (const [uid, comments] of Object.entries(raw as Record<string, unknown>)) {
-    if (!Array.isArray(comments)) continue
-    redactedComments[uid] = comments.map((comment) => {
-      const { author: _author, editedBy: _editedBy, ...rest } = comment as TaskComment & Record<string, unknown>
-      return rest as TaskComment
-    })
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const redactedComments: Record<string, TaskComment[]> = {}
+    for (const [uid, comments] of Object.entries(raw as Record<string, unknown>)) {
+      if (!Array.isArray(comments)) continue
+      redactedComments[uid] = comments.map((comment) => {
+        const { author: _author, editedBy: _editedBy, ...rest } = comment as TaskComment & Record<string, unknown>
+        return rest as TaskComment
+      })
+    }
+    next = { ...next, taskComments: redactedComments }
   }
-  return { ...frontmatter, taskComments: redactedComments }
+  const rawMeta = frontmatter.taskMeta
+  if (rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta)) {
+    const redactedMeta: Record<string, TaskMeta> = {}
+    for (const [uid, meta] of Object.entries(rawMeta as Record<string, unknown>)) {
+      if (!meta || typeof meta !== 'object' || Array.isArray(meta)) continue
+      const { agent: _ag, startedBy: _sb, completedBy: _cb, waiting, ...rest } = meta as TaskMeta & Record<string, unknown>
+      redactedMeta[uid] = {
+        ...(rest as TaskMeta),
+        ...(waiting ? { waiting: { question: waiting.question, at: waiting.at } } : {}),
+      }
+    }
+    next = { ...next, taskMeta: redactedMeta }
+  }
+  return next
 }
 
 function pageWithBoardForRequest(page: Awaited<ReturnType<typeof readPage>>, req: Request) {
@@ -76,10 +109,19 @@ function pageWithBoardForRequest(page: Awaited<ReturnType<typeof readPage>>, req
   return { ...page, content: serializeKanban(redactedBoard), frontmatter: redactFrontmatterForGuest(page.frontmatter), board: redactedBoard }
 }
 
-async function writeBoard(page: Awaited<ReturnType<typeof readPage>>, board: ReturnType<typeof parseKanban>) {
+async function writeBoard(page: Awaited<ReturnType<typeof readPage>>, board: ReturnType<typeof parseKanban>, actor?: string) {
   assertNoReservedLabels(board)
+  const previous = page.type === 'board' ? boardForPage(page) : undefined
   const frontmatter = { ...page.frontmatter, kanban: true }
-  const normalized = normalizeKanbanBoard(board, parseTaskIdSettings(frontmatter), parseKanbanColumnMetadata(frontmatter), false, parseTaskComments(frontmatter))
+  const withLifecycle = applyKanbanLifecycle(previous, board, actor)
+  const normalized = normalizeKanbanBoard(
+    withLifecycle,
+    parseTaskIdSettings(frontmatter),
+    parseKanbanColumnMetadata(frontmatter),
+    false,
+    parseTaskComments(frontmatter),
+    parseTaskMeta(frontmatter),
+  )
   const updated = await writePage(page.path, serializeKanban(normalized), withKanbanColumnMetadata(frontmatter, normalized))
   return { ...updated, board: normalized }
 }
@@ -113,6 +155,28 @@ filesRouter.get('/users', requirePermission('read'), async (req, res) => {
   res.json({ users: users.map((user) => ({ username: user.username })) })
 })
 
+function tasksForRequest(tasks: TaskInfo[], req: Request): TaskInfo[] {
+  if (!isGuestRequest(req)) return tasks
+  return tasks.map((task) => ({
+    ...task,
+    assignees: [],
+    agent: undefined,
+    startedBy: undefined,
+    completedBy: undefined,
+    waiting: task.waiting ? { question: task.waiting.question, at: task.waiting.at } : undefined,
+    comments: task.comments?.map((comment) => ({ ...comment, author: undefined, editedBy: undefined })),
+  }))
+}
+
+filesRouter.get('/attention', requirePermission('read'), async (req, res) => {
+  res.json({ items: tasksForRequest(await readAttentionTasks(), req) })
+})
+
+filesRouter.get('/tasks', requirePermission('read'), async (req, res) => {
+  const overview = await readAllTasks()
+  res.json({ ...overview, tasks: tasksForRequest(overview.tasks, req) })
+})
+
 filesRouter.get('/kanban/*path', requirePermission('read'), async (req, res) => {
   const page = await readPage(joinedPath(req.params.path))
   res.json(pageWithBoardForRequest(page, req))
@@ -122,11 +186,18 @@ filesRouter.put('/kanban/*path', requirePermission('write'), async (req, res) =>
   const { board } = req.body as { board?: ReturnType<typeof parseKanban> }
   if (!board) throw new AppError(400, 'Missing board')
   const page = await readPage(joinedPath(req.params.path))
-  res.json(await writeBoard(page, board))
+  res.json(await writeBoard(page, board, req.user?.username))
 })
 
 filesRouter.post('/kanban-comments/*path', requirePermission('write'), async (req, res) => {
-  const { taskId, cardUid, columnId, index, body } = req.body as { taskId?: string; cardUid?: string; columnId?: string; index?: number; body?: string }
+  const { taskId, cardUid, columnId, index, body, clearWaiting } = req.body as {
+    taskId?: string
+    cardUid?: string
+    columnId?: string
+    index?: number
+    body?: string
+    clearWaiting?: boolean
+  }
   const page = await readPage(joinedPath(req.params.path))
   const board = boardForPage(page)
   const match = findKanbanCard(board, { taskId, cardUid, columnId, index })
@@ -134,7 +205,8 @@ filesRouter.post('/kanban-comments/*path', requirePermission('write'), async (re
   if (!match.card.uid) match.card.uid = generateCardUid()
   const comment = createTaskComment(requireCommentBody(body), req.user?.username)
   match.card.comments = [...(match.card.comments ?? []), comment]
-  const updated = await writeBoard(page, board)
+  if (clearWaiting) match.card.waiting = undefined
+  const updated = await writeBoard(page, board, req.user?.username)
   res.status(201).json({ comment, card: match.card, ...updated })
 })
 
@@ -167,19 +239,7 @@ filesRouter.delete('/kanban-comments/*path', requirePermission('write'), async (
 
 filesRouter.get('/page/*path/tasks', requirePermission('read'), async (req, res) => {
   const overview = await readTaskOverview(joinedPath(req.params.path))
-  if (!isGuestRequest(req)) {
-    res.json(overview)
-    return
-  }
-
-  res.json({
-    ...overview,
-    tasks: overview.tasks.map((task) => ({
-      ...task,
-      assignees: [],
-      comments: task.comments?.map((comment) => ({ ...comment, author: undefined, editedBy: undefined })),
-    })),
-  })
+  res.json({ ...overview, tasks: tasksForRequest(overview.tasks, req) })
 })
 
 filesRouter.get('/page/*path', requirePermission('read'), async (req, res) => {

@@ -25,6 +25,22 @@ export interface KanbanColumnMetadata {
   status: KanbanColumnStatus
 }
 
+export interface TaskWaiting {
+  question: string
+  by?: string
+  at: string
+}
+
+export interface TaskMeta {
+  agent?: string
+  startedAt?: string
+  startedBy?: string
+  completedAt?: string
+  completedBy?: string
+  summary?: string
+  waiting?: TaskWaiting
+}
+
 export interface KanbanCard {
   uid?: string
   id?: string
@@ -37,6 +53,13 @@ export interface KanbanCard {
   assignees: string[]
   labels: string[]
   archived?: boolean
+  agent?: string
+  startedAt?: string
+  startedBy?: string
+  completedAt?: string
+  completedBy?: string
+  summary?: string
+  waiting?: TaskWaiting
 }
 
 export interface KanbanColumn {
@@ -200,6 +223,50 @@ export function parseTaskComments(frontmatter: Record<string, unknown>) {
   return comments
 }
 
+function normalizeWaiting(value: unknown): TaskWaiting | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const data = value as Record<string, unknown>
+  const question = typeof data.question === 'string' ? data.question.trim() : ''
+  if (!question) return undefined
+  const by = typeof data.by === 'string' && data.by.trim() ? data.by.trim() : undefined
+  const at = validDateString(data.at) ? String(data.at) : new Date().toISOString()
+  return { question, ...(by ? { by } : {}), at }
+}
+
+function normalizeTaskMeta(value: unknown): TaskMeta | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const data = value as Record<string, unknown>
+  const agent = typeof data.agent === 'string' && data.agent.trim() ? data.agent.trim() : undefined
+  const startedAt = validDateString(data.startedAt) ? String(data.startedAt) : undefined
+  const startedBy = typeof data.startedBy === 'string' && data.startedBy.trim() ? data.startedBy.trim() : undefined
+  const completedAt = validDateString(data.completedAt) ? String(data.completedAt) : undefined
+  const completedBy = typeof data.completedBy === 'string' && data.completedBy.trim() ? data.completedBy.trim() : undefined
+  const summary = typeof data.summary === 'string' && data.summary.trim() ? data.summary.trim() : undefined
+  const waiting = normalizeWaiting(data.waiting)
+  const meta: TaskMeta = {
+    ...(agent ? { agent } : {}),
+    ...(startedAt ? { startedAt } : {}),
+    ...(startedBy ? { startedBy } : {}),
+    ...(completedAt ? { completedAt } : {}),
+    ...(completedBy ? { completedBy } : {}),
+    ...(summary ? { summary } : {}),
+    ...(waiting ? { waiting } : {}),
+  }
+  return Object.keys(meta).length ? meta : undefined
+}
+
+export function parseTaskMeta(frontmatter: Record<string, unknown>): Record<string, TaskMeta> {
+  const raw = frontmatter.taskMeta
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const meta: Record<string, TaskMeta> = {}
+  for (const [uid, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!cardUidPattern.test(uid)) continue
+    const normalized = normalizeTaskMeta(value)
+    if (normalized) meta[uid] = normalized
+  }
+  return meta
+}
+
 export function parseKanbanColumnMetadata(frontmatter: Record<string, unknown>): KanbanColumnMetadata[] {
   const raw = frontmatter.kanbanColumns
   if (!Array.isArray(raw)) return []
@@ -229,14 +296,27 @@ function kanbanTaskComments(board: KanbanBoard) {
   return comments
 }
 
+function kanbanTaskMeta(board: KanbanBoard) {
+  const meta: Record<string, TaskMeta> = {}
+  for (const column of board.columns) {
+    for (const card of column.cards) {
+      const normalized = normalizeTaskMeta(card)
+      if (card.uid && normalized) meta[card.uid] = normalized
+    }
+  }
+  return meta
+}
+
 export function withKanbanColumnMetadata(frontmatter: Record<string, unknown>, board: KanbanBoard) {
-  const { taskComments: _taskComments, ...rest } = frontmatter
+  const { taskComments: _taskComments, taskMeta: _taskMeta, ...rest } = frontmatter
   const comments = kanbanTaskComments(board)
+  const meta = kanbanTaskMeta(board)
   return {
     ...rest,
     kanban: true,
     kanbanColumns: kanbanColumnMetadata(board),
     ...(Object.keys(comments).length ? { taskComments: comments } : {}),
+    ...(Object.keys(meta).length ? { taskMeta: meta } : {}),
   }
 }
 
@@ -462,7 +542,109 @@ function normalizeCard(card: KanbanCard): KanbanCard {
   const type = card.type === 'task' || card.type === 'bug' ? card.type : undefined
   const assignees = Array.isArray(card.assignees) ? card.assignees.map((assignee) => String(assignee).trim()).filter(Boolean) : []
   const labels = Array.isArray(card.labels) ? uniqueLabels(card.labels.map(String).filter((label) => labelPattern.test(label))) : []
-  return { uid, id, title, description: description || undefined, comments: comments.length ? comments : undefined, priority, type, dueAt, assignees, labels, archived: card.archived === true || undefined }
+  const meta = normalizeTaskMeta(card)
+  return {
+    uid,
+    id,
+    title,
+    description: description || undefined,
+    comments: comments.length ? comments : undefined,
+    priority,
+    dueAt,
+    type,
+    assignees,
+    labels,
+    archived: card.archived === true || undefined,
+    ...(meta ?? {}),
+  }
+}
+
+function cardRecencyTimestamp(card: KanbanCard) {
+  if (card.completedAt) {
+    const time = Date.parse(card.completedAt)
+    if (!Number.isNaN(time)) return time
+  }
+  if (card.comments?.length) {
+    let latest = 0
+    for (const comment of card.comments) {
+      const time = Date.parse(comment.updatedAt ?? comment.createdAt)
+      if (!Number.isNaN(time) && time > latest) latest = time
+    }
+    if (latest > 0) return latest
+  }
+  return 0
+}
+
+export function applyKanbanLifecycle(previous: KanbanBoard | undefined, next: KanbanBoard, actor?: string): KanbanBoard {
+  const now = new Date().toISOString()
+  const cleanActor = actor?.trim() || undefined
+  const prevByKey = new Map<string, { status: KanbanColumnStatus; card: KanbanCard }>()
+
+  if (previous) {
+    for (const column of previous.columns) {
+      for (const card of column.cards) {
+        if (card.uid) prevByKey.set(`uid:${card.uid}`, { status: column.status, card })
+        if (card.id) prevByKey.set(`id:${card.id}`, { status: column.status, card })
+      }
+    }
+  }
+
+  return {
+    columns: next.columns.map((column) => ({
+      ...column,
+      cards: column.cards.map((card) => {
+        const prev = (card.uid ? prevByKey.get(`uid:${card.uid}`) : undefined) ?? (card.id ? prevByKey.get(`id:${card.id}`) : undefined)
+        const updated: KanbanCard = { ...card }
+
+        if (column.status === 'in_progress') {
+          if (!prev || prev.status !== 'in_progress') {
+            updated.startedAt = updated.startedAt ?? now
+            updated.startedBy = updated.startedBy ?? updated.agent ?? cleanActor
+            updated.agent = updated.agent ?? updated.startedBy ?? cleanActor
+            if (prev?.status === 'done') {
+              updated.completedAt = undefined
+              updated.completedBy = undefined
+            }
+          } else {
+            updated.startedAt = updated.startedAt ?? prev.card.startedAt
+            updated.startedBy = updated.startedBy ?? prev.card.startedBy
+          }
+        } else if (column.status === 'done') {
+          if (!prev || prev.status !== 'done') {
+            updated.completedAt = updated.completedAt ?? now
+            updated.completedBy = updated.completedBy ?? updated.agent ?? cleanActor
+            updated.agent = updated.agent ?? updated.completedBy ?? cleanActor
+            updated.waiting = undefined
+          } else {
+            updated.completedAt = updated.completedAt ?? prev.card.completedAt
+            updated.completedBy = updated.completedBy ?? prev.card.completedBy
+            updated.summary = updated.summary ?? prev.card.summary
+          }
+        } else {
+          if (prev?.status === 'done') {
+            updated.completedAt = undefined
+            updated.completedBy = undefined
+          }
+          if (prev?.status === 'in_progress') {
+            updated.startedAt = undefined
+            updated.startedBy = undefined
+          }
+        }
+
+        const hasMeta = Boolean(
+          updated.agent ||
+          updated.startedAt ||
+          updated.startedBy ||
+          updated.completedAt ||
+          updated.completedBy ||
+          updated.summary ||
+          updated.waiting,
+        )
+        if (hasMeta && !updated.uid) updated.uid = generateCardUid()
+        return updated
+      }),
+    })),
+  }
 }
 
 export function normalizeKanbanBoard(
@@ -471,6 +653,7 @@ export function normalizeKanbanBoard(
   columnMetadata: KanbanColumnMetadata[] = [],
   preferMetadata = true,
   taskComments: Record<string, TaskComment[]> = {},
+  taskMeta: Record<string, TaskMeta> = {},
 ): KanbanBoard {
   const usedColumnIds = new Set<string>()
   const next: KanbanBoard = {
@@ -498,6 +681,18 @@ export function normalizeKanbanBoard(
       if (card.comments?.length && !card.uid) card.uid = generateCardUid()
       if (!card.comments?.length && card.uid && taskComments[card.uid]?.length) card.comments = taskComments[card.uid]
       if (card.comments?.length && !card.uid) card.uid = generateCardUid()
+
+      if (preferMetadata && card.uid && taskMeta[card.uid]) {
+        const stored = taskMeta[card.uid]
+        if (!card.agent && stored.agent) card.agent = stored.agent
+        if (!card.startedAt && stored.startedAt) card.startedAt = stored.startedAt
+        if (!card.startedBy && stored.startedBy) card.startedBy = stored.startedBy
+        if (!card.completedAt && stored.completedAt) card.completedAt = stored.completedAt
+        if (!card.completedBy && stored.completedBy) card.completedBy = stored.completedBy
+        if (!card.summary && stored.summary) card.summary = stored.summary
+        if (!card.waiting && stored.waiting) card.waiting = stored.waiting
+      }
+      if (normalizeTaskMeta(card) && !card.uid) card.uid = generateCardUid()
     }
   }
 
@@ -522,10 +717,15 @@ export function normalizeKanbanBoard(
   return {
     columns: next.columns.map((column) => ({
       ...column,
-      cards: column.cards
-        .map((card, index) => ({ card, index }))
-        .sort((a, b) => priorityRank(a.card.priority) - priorityRank(b.card.priority) || a.index - b.index)
-        .map(({ card }) => card),
+      cards: isDoneColumn(column)
+        ? column.cards
+            .map((card, index) => ({ card, index, recency: cardRecencyTimestamp(card) }))
+            .sort((a, b) => b.recency - a.recency || a.index - b.index)
+            .map(({ card }) => card)
+        : column.cards
+            .map((card, index) => ({ card, index }))
+            .sort((a, b) => priorityRank(a.card.priority) - priorityRank(b.card.priority) || a.index - b.index)
+            .map(({ card }) => card),
     })),
   }
 }

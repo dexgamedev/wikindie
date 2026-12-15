@@ -28,7 +28,9 @@ mcpRouter.post('/', async (req, res) => {
     return
   }
 
-  const server = createWikindieMcpServer(req.user, await readConnectInstructions())
+  const agentHeader = req.header('x-wikindie-agent')?.trim() || undefined
+  const defaultAgent = agentHeader || req.user.apiKeyLabel || undefined
+  const server = createWikindieMcpServer(req.user, await readConnectInstructions(), defaultAgent)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
   const cleanup = () => {
     void transport.close().catch(() => undefined)

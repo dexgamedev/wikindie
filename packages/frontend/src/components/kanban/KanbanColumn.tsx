@@ -1,12 +1,14 @@
-import { Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Pencil, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { KanbanBoard, KanbanCard as Card, KanbanColumn as Column, KanbanColumnStatus } from '../../lib/api'
 import { setDragPreview } from '../../lib/dragPreview'
-import { getActiveColumnReorderSource, getActiveDragSource, getColumnDragPayload, hasColumnDragPayload, kanbanColumnStatusOptions, setActiveColumnReorderSource, setColumnDragPayload } from '../../lib/kanban'
+import { getActiveColumnReorderSource, getActiveDragSource, getColumnDragPayload, hasColumnDragPayload, isDoneColumn, kanbanColumnStatusOptions, setActiveColumnReorderSource, setColumnDragPayload } from '../../lib/kanban'
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
 import { Button } from '../ui/Button'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
+import { SelectMenu } from '../ui/SelectMenu'
+import { ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 import { KanbanCard } from './KanbanCard'
 
 export function KanbanColumn({
@@ -36,12 +38,10 @@ export function KanbanColumn({
   onUpdate: (board: KanbanBoard) => void
   onMove: (fromColumn: number, fromCard: number, toColumn: number) => void
   onMoveColumn: (fromColumn: number, targetColumn: number, position: 'before' | 'after') => void
-  onAddComment: (input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string }) => Promise<void>
+  onAddComment: (input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string; clearWaiting?: boolean }) => Promise<void>
   onUpdateComment: (commentId: string, body: string) => Promise<void>
   onDeleteComment: (commentId: string) => Promise<void>
 }) {
-  const [addingCard, setAddingCard] = useState(false)
-  const [newCardTitle, setNewCardTitle] = useState('')
   const [renaming, setRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState(column.title)
   const [metaEditing, setMetaEditing] = useState(false)
@@ -50,6 +50,7 @@ export function KanbanColumn({
   const [metaStatus, setMetaStatus] = useState<KanbanColumnStatus>(column.status)
   const [columnDropPosition, setColumnDropPosition] = useState<'before' | 'after' | null>(null)
   const [draggingColumn, setDraggingColumn] = useState(false)
+  const [showAllDone, setShowAllDone] = useState(false)
   const columnRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -60,17 +61,6 @@ export function KanbanColumn({
       setMetaStatus(column.status)
     }
   }, [column.icon, column.status, column.title, metaEditing, renaming])
-
-  const addCard = () => {
-    if (!editable) return
-    const title = newCardTitle.trim()
-    if (!title) return
-    const next = structuredClone(board)
-    next.columns[columnIndex].cards.push({ title, assignees: [], labels: [] })
-    onUpdate(next)
-    setAddingCard(false)
-    setNewCardTitle('')
-  }
 
   const saveRename = () => {
     if (!editable) return
@@ -102,6 +92,10 @@ export function KanbanColumn({
   }
 
   const cardsToRender = visibleCards ?? column.cards.map((card, cardIndex) => ({ card, cardIndex }))
+  const doneFoldLimit = 8
+  const foldDone = isDoneColumn(column) && !showAllDone && cardsToRender.length > doneFoldLimit
+  const displayedCards = foldDone ? cardsToRender.slice(0, doneFoldLimit) : cardsToRender
+  const hiddenDoneCount = cardsToRender.length - displayedCards.length
 
   const dropPositionFromEvent = (event: React.DragEvent) => {
     const rect = columnRef.current?.getBoundingClientRect()
@@ -130,7 +124,7 @@ export function KanbanColumn({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-md border border-border bg-surface p-3 transition sm:p-4 ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'ring-1 ring-accent/30' : ''}`}
+      className={`relative flex flex-col px-1 py-1 font-sans text-text transition sm:px-5 ${editable ? 'cursor-grab active:cursor-grabbing' : ''} ${draggingColumn ? 'opacity-60 ring-2 ring-accent/40' : ''} ${columnDropPosition ? 'rounded-2xl ring-2 ring-accent/60' : ''}`}
       draggable={editable}
       ref={columnRef}
       onDragEnd={endColumnDrag}
@@ -171,7 +165,7 @@ export function KanbanColumn({
           </span>
         </div>
       )}
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-3 flex min-w-0 shrink-0 items-center gap-2 border-b border-border/80 pb-2">
         {editable && renaming ? (
           <form
             className="min-w-0 flex-1"
@@ -182,16 +176,20 @@ export function KanbanColumn({
           >
             <input
               autoFocus
-              className="w-full rounded border border-accent bg-input px-2 py-1 text-sm text-text outline-none"
+              className="w-full rounded-full border-2 border-accent bg-input px-3 py-1 font-display text-sm font-bold text-text outline-none"
               value={renameValue}
               onChange={(event) => setRenameValue(event.target.value)}
             />
           </form>
         ) : (
-          <h3 className="flex min-w-0 items-center gap-2 font-semibold">
-            <PageIcon icon={column.icon} fallback="column" className="size-5 shrink-0" />
-            <span className="min-w-0 truncate">{column.title}</span>
-          </h3>
+          <>
+            <h3 className={zoneTitle}>
+              <PageIcon icon={column.icon} fallback="column" className="size-4 shrink-0" />
+              <span className="min-w-0 truncate">{column.title}</span>
+            </h3>
+            <ZoneRule />
+            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">{cardsToRender.length}</span>
+          </>
         )}
         {editable && (
           <div className="relative flex items-center gap-0.5">
@@ -214,10 +212,10 @@ export function KanbanColumn({
           )}
       </div>
       {editable && metaEditing && (
-        <article className="mb-4 rounded-md border border-border bg-card p-3">
+        <article className="mb-4 rounded-2xl border-2 border-edge bg-card p-3">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h4 className="text-sm font-semibold text-text">Column meta</h4>
+              <h4 className="font-display text-sm font-bold text-text-heading">Column meta</h4>
               <p className="text-xs text-text-muted">Title, workflow status, and icon.</p>
             </div>
           </div>
@@ -227,7 +225,7 @@ export function KanbanColumn({
               <label htmlFor="column-meta-title" className="block text-xs font-semibold uppercase tracking-wide text-text-muted">Title</label>
               <input
                 id="column-meta-title"
-                className="w-full rounded border border-border bg-input px-2.5 py-1.5 text-sm font-semibold text-text outline-none transition focus:border-accent"
+                className="w-full rounded-xl border-2 border-edge bg-input px-2.5 py-1.5 text-sm font-semibold text-text outline-none transition focus:border-accent"
                 value={metaTitle}
                 onChange={(event) => setMetaTitle(event.target.value)}
                 placeholder="Column title"
@@ -235,17 +233,14 @@ export function KanbanColumn({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="column-meta-status" className="block text-xs font-semibold uppercase tracking-wide text-text-muted">Workflow status</label>
-              <select
-                id="column-meta-status"
-                className="w-full rounded border border-border bg-input px-2.5 py-1.5 text-sm text-text outline-none transition focus:border-accent"
+              <span className="block text-xs font-semibold uppercase tracking-wide text-text-muted">Workflow status</span>
+              <SelectMenu
+                ariaLabel="Workflow status"
+                buttonClassName="w-full rounded-xl bg-input py-1.5"
+                onChange={(value) => setMetaStatus(value as KanbanColumnStatus)}
+                options={kanbanColumnStatusOptions.map((option) => ({ value: option.value, label: option.label }))}
                 value={metaStatus}
-                onChange={(event) => setMetaStatus(event.target.value as KanbanColumnStatus)}
-              >
-                {kanbanColumnStatusOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+              />
             </div>
 
             <div className="space-y-2">
@@ -270,10 +265,10 @@ export function KanbanColumn({
           </div>
         </article>
       )}
-      <div className="space-y-4">
-        {cardsToRender.map(({ card, cardIndex }) => (
+      <div className="space-y-2.5">
+        {displayedCards.map(({ card, cardIndex }) => (
           <KanbanCard
-            key={card.id ?? `${card.title}-${cardIndex}`}
+            key={card.uid ?? card.id ?? `${card.title}-${cardIndex}`}
             card={card}
             cardIndex={cardIndex}
             columnIndex={columnIndex}
@@ -289,40 +284,25 @@ export function KanbanColumn({
             onDeleteComment={onDeleteComment}
           />
         ))}
+        {hiddenDoneCount > 0 && (
+          <button
+            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-edge bg-card py-2 font-mono text-xs text-text-muted transition hover:border-accent hover:text-text"
+            onClick={() => setShowAllDone(true)}
+            type="button"
+          >
+            <ChevronRight size={13} /> Show {hiddenDoneCount} earlier shipped
+          </button>
+        )}
+        {isDoneColumn(column) && showAllDone && cardsToRender.length > doneFoldLimit && (
+          <button
+            className="flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 font-mono text-xs text-text-muted transition hover:text-text"
+            onClick={() => setShowAllDone(false)}
+            type="button"
+          >
+            <ChevronDown size={13} /> Fold older shipped
+          </button>
+        )}
       </div>
-      {editable && (
-        <div className={`-mx-3 -mb-3 mt-4 border-t border-border bg-panel sm:-mx-4 sm:-mb-4 ${addingCard ? 'p-3' : ''}`}>
-          {addingCard ? (
-            <form
-              className="grid gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                addCard()
-              }}
-            >
-              <input
-                autoFocus
-                className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
-                value={newCardTitle}
-                onChange={(event) => setNewCardTitle(event.target.value)}
-                placeholder="Task title"
-              />
-              <div className="flex justify-end gap-2">
-                <Button onClick={() => { setAddingCard(false); setNewCardTitle('') }} type="button">Cancel</Button>
-                <Button type="submit" variant="primary">Add task</Button>
-              </div>
-            </form>
-          ) : (
-            <button
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-text-muted transition hover:bg-accent/8 hover:text-text"
-              onClick={() => setAddingCard(true)}
-              type="button"
-            >
-              <Plus size={14} /> Add task
-            </button>
-          )}
-        </div>
-      )}
     </div>
   )
 }

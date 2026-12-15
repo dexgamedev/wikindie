@@ -32,16 +32,19 @@ import {
   type TaskInfo,
 } from '../lib/files.js'
 import {
+  applyKanbanLifecycle,
   createTaskComment,
   findKanbanCard,
   findKanbanComment,
   generateCardUid,
+  isDoneColumn,
   isReservedLabelName,
   normalizeKanbanBoard,
   parseKanban,
   parseKanbanColumnMetadata,
   parseTaskComments,
   parseTaskIdSettings,
+  parseTaskMeta,
   serializeKanban,
   withKanbanColumnMetadata,
   type CardPriority,
@@ -105,7 +108,14 @@ async function boardPathFromLocation(input: BoardLocation) {
 
 function boardForPage(page: PageBundle) {
   if (page.type !== 'board') throw new AppError(400, 'Page is not a kanban board')
-  return normalizeKanbanBoard(parseKanban(page.content), parseTaskIdSettings(page.frontmatter), parseKanbanColumnMetadata(page.frontmatter), true, parseTaskComments(page.frontmatter))
+  return normalizeKanbanBoard(
+    parseKanban(page.content),
+    parseTaskIdSettings(page.frontmatter),
+    parseKanbanColumnMetadata(page.frontmatter),
+    true,
+    parseTaskComments(page.frontmatter),
+    parseTaskMeta(page.frontmatter),
+  )
 }
 
 function assertNoReservedLabels(labels: string[]) {
@@ -113,15 +123,43 @@ function assertNoReservedLabels(labels: string[]) {
   if (reserved) throw new AppError(400, `Label "${reserved}" is reserved for priority. Use the priority field instead.`)
 }
 
-async function writeBoard(page: PageBundle, board: KanbanBoard) {
+async function writeBoard(page: PageBundle, board: KanbanBoard, actor?: string) {
   for (const column of board.columns) {
     for (const card of column.cards) assertNoReservedLabels(card.labels ?? [])
   }
 
+  const previous = page.type === 'board' ? boardForPage(page) : undefined
   const frontmatter = { ...page.frontmatter, kanban: true }
-  const normalized = normalizeKanbanBoard(board, parseTaskIdSettings(frontmatter), parseKanbanColumnMetadata(frontmatter), false, parseTaskComments(frontmatter))
+  const withLifecycle = applyKanbanLifecycle(previous, board, actor)
+  const normalized = normalizeKanbanBoard(
+    withLifecycle,
+    parseTaskIdSettings(frontmatter),
+    parseKanbanColumnMetadata(frontmatter),
+    false,
+    parseTaskComments(frontmatter),
+    parseTaskMeta(frontmatter),
+  )
   const updated = await writePage(page.path, serializeKanban(normalized), withKanbanColumnMetadata(frontmatter, normalized))
   return { ...updated, board: normalized }
+}
+
+function trimBoardDone(board: KanbanBoard, doneLimit: number) {
+  let total = 0
+  let shown = 0
+  let archived = 0
+  const columns = board.columns.map((column) => {
+    if (!isDoneColumn(column)) return column
+    const activeDone = column.cards.filter((card) => !card.archived)
+    archived += column.cards.length - activeDone.length
+    total += activeDone.length
+    const sliced = activeDone.slice(0, doneLimit)
+    shown += sliced.length
+    return { ...column, cards: sliced }
+  })
+  return {
+    board: { columns },
+    doneSummary: { total, shown, omitted: Math.max(0, total - shown), archived },
+  }
 }
 
 function flattenTree(nodes: TreeNode[]): TreeNode[] {
@@ -134,9 +172,17 @@ async function readAllBoardPages() {
   return pages.filter((page): page is PageBundle => Boolean(page && page.type === 'board'))
 }
 
-function taskMatchesFilters(task: TaskInfo, filters: { status?: string; priority?: CardPriority; type?: CardType; assignee?: string; label?: string; includeArchived?: boolean }) {
+function taskMatchesFilters(
+  task: TaskInfo,
+  filters: { status?: string; priority?: CardPriority; type?: CardType; assignee?: string; label?: string; includeArchived?: boolean; includeDone?: boolean; waitingOnly?: boolean },
+) {
   if (!filters.includeArchived && task.archived) return false
-  if (filters.status && task.columnStatus !== filters.status && task.columnId !== filters.status) return false
+  if (filters.waitingOnly && !task.waiting) return false
+  if (filters.status) {
+    if (task.columnStatus !== filters.status && task.columnId !== filters.status) return false
+  } else if (filters.includeDone === false && task.columnStatus === 'done') {
+    return false
+  }
   if (filters.priority && task.priority !== filters.priority) return false
   if (filters.type && (task.type ?? 'task') !== filters.type) return false
   if (filters.assignee && !task.assignees.some((assignee) => assignee.toLowerCase() === filters.assignee?.toLowerCase())) return false
@@ -144,11 +190,14 @@ function taskMatchesFilters(task: TaskInfo, filters: { status?: string; priority
   return true
 }
 
-async function listTasks(input: PageIdentifier & { status?: string; priority?: CardPriority; type?: CardType; assignee?: string; label?: string; includeArchived?: boolean }) {
+async function listTasks(
+  input: PageIdentifier & { status?: string; priority?: CardPriority; type?: CardType; assignee?: string; label?: string; includeArchived?: boolean; includeDone?: boolean; waitingOnly?: boolean; limit?: number },
+) {
   if (input.id || input.path) {
     const pagePath = await pagePathFromIdentifier(input)
     const overview = await readTaskOverview(pagePath)
-    return { ...overview, tasks: overview.tasks.filter((task) => taskMatchesFilters(task, input)) }
+    const filtered = overview.tasks.filter((task) => taskMatchesFilters(task, input))
+    return { ...overview, tasks: input.limit ? filtered.slice(0, input.limit) : filtered }
   }
 
   const boards = await readAllBoardPages()
@@ -159,7 +208,8 @@ async function listTasks(input: PageIdentifier & { status?: string; priority?: C
     summaries.push(...overview.boards)
     tasks.push(...overview.tasks)
   }
-  return { scope: 'page' as const, boards: summaries, tasks: tasks.filter((task) => taskMatchesFilters(task, input)) }
+  const filtered = tasks.filter((task) => taskMatchesFilters(task, input))
+  return { scope: 'page' as const, boards: summaries, tasks: input.limit ? filtered.slice(0, input.limit) : filtered }
 }
 
 function findCard(board: KanbanBoard, taskId: string) {
@@ -327,8 +377,9 @@ export async function readConnectInstructions() {
   return body || undefined
 }
 
-export function createWikindieMcpServer(user: SessionUser, instructions?: string) {
+export function createWikindieMcpServer(user: SessionUser, instructions?: string, defaultAgent?: string) {
   const server = new McpServer({ name: 'wikindie', version: PKG_VERSION }, { instructions })
+  const resolveActor = (agent?: string) => agent?.trim() || defaultAgent || user.username
 
   server.registerTool('get_tree', { title: 'Get Tree', description: 'List the Wikindie page tree.', inputSchema: {} }, async () => {
     assertPermission(user, 'read')
@@ -509,11 +560,29 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
 
   server.registerTool(
     'get_board',
-    { title: 'Get Board', description: 'Read a kanban board by path or id.', inputSchema: pageIdentifierSchema },
-    async (input) => {
+    {
+      title: 'Get Board',
+      description: 'Read a kanban board by path or id. By default, done columns return only the latest 5 unarchived tasks to keep responses lean; pass includeDone: true or doneLimit to see more.',
+      inputSchema: {
+        ...pageIdentifierSchema,
+        includeDone: z.boolean().default(false).optional().describe('Include all done and archived cards instead of trimming done columns'),
+        doneLimit: z.number().int().min(0).max(200).default(5).optional().describe('Max recent done cards to include when includeDone is false'),
+      },
+    },
+    async ({ includeDone = false, doneLimit = 5, ...input }) => {
       assertPermission(user, 'read')
       const page = await readPageFromIdentifier(input)
-      return toolResult({ ...page, board: boardForPage(page) })
+      const fullBoard = boardForPage(page)
+      if (includeDone) return toolResult({ ...page, board: fullBoard })
+      const trimmed = trimBoardDone(fullBoard, doneLimit)
+      const { taskComments: _tc, taskMeta: _tm, ...leanFrontmatter } = page.frontmatter
+      return toolResult({
+        ...page,
+        frontmatter: leanFrontmatter,
+        content: serializeKanban(trimmed.board),
+        board: trimmed.board,
+        doneSummary: trimmed.doneSummary,
+      })
     },
   )
 
@@ -537,6 +606,13 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
     assignees: z.array(z.string()).default([]),
     labels: z.array(z.string()).default([]),
     archived: z.boolean().optional(),
+    agent: z.string().optional(),
+    startedAt: z.string().optional(),
+    startedBy: z.string().optional(),
+    completedAt: z.string().optional(),
+    completedBy: z.string().optional(),
+    summary: z.string().optional(),
+    waiting: z.object({ question: z.string(), by: z.string().optional(), at: z.string() }).optional(),
   })
 
   const kanbanColumnSchema = z.object({
@@ -558,7 +634,7 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
       assertPermission(user, 'write')
       const page = await readPageFromIdentifier(input)
       boardForPage(page)
-      return toolResult(await writeBoard(page, board as KanbanBoard))
+      return toolResult(await writeBoard(page, board as KanbanBoard, user.username))
     },
   )
 
@@ -575,6 +651,9 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
         assignee: z.string().optional(),
         label: z.string().optional(),
         includeArchived: z.boolean().default(false).optional(),
+        includeDone: z.boolean().default(true).optional().describe('Set false to omit done tasks when status is not specified'),
+        waitingOnly: z.boolean().default(false).optional().describe('Only return tasks currently waiting on a human answer'),
+        limit: z.number().int().min(1).max(200).optional(),
       },
     },
     async (input) => {
@@ -607,6 +686,7 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
         type: cardTypeSchema.optional(),
         assignees: z.array(z.string()).default([]).optional(),
         labels: z.array(z.string()).default([]).optional(),
+        agent: z.string().optional().describe('Agent identifier claiming or creating this task (e.g. claude, codex, cursor)'),
       },
     },
     async ({ columnId, ...input }) => {
@@ -617,8 +697,9 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
       if (!column) throw new AppError(400, 'Board has no columns')
       const card = makeCard(input)
       card.uid = generateCardUid()
+      if (input.agent?.trim()) card.agent = input.agent.trim()
       column.cards.push(card)
-      const updated = await writeBoard(page, board)
+      const updated = await writeBoard(page, board, resolveActor(input.agent))
       const savedCard = updated.board.columns.flatMap((c) => c.cards).find((c) => c.uid === card.uid)
       return toolResult({ ...updated, createdTask: savedCard ? { ...savedCard, columnId: column.id } : undefined })
     },
@@ -628,7 +709,7 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
     'update_task',
     {
       title: 'Update Task',
-      description: 'Update task fields by task id. Optionally move to a different column in the same call by passing columnId.',
+      description: 'Update task fields by task id. Optionally move to a different column in the same call by passing columnId, and pass summary/agent when starting or shipping work.',
       inputSchema: {
         ...boardLocationSchema,
         taskId: z.string().min(1),
@@ -639,11 +720,13 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
         assignees: z.array(z.string()).optional(),
         labels: z.array(z.string()).optional(),
         archived: z.boolean().optional(),
+        summary: z.string().optional().nullable().describe('Short plain-language summary of what shipped'),
+        agent: z.string().optional().nullable().describe('Agent identifier working on this task (e.g. claude, codex, cursor). Pass null to clear.'),
         columnId: z.string().optional().describe('Move task to this column'),
         index: z.number().int().min(0).optional().describe('Position within target column after move'),
       },
     },
-    async ({ taskId, title, description, priority, type, assignees, labels, archived, columnId, index, ...location }) => {
+    async ({ taskId, title, description, priority, type, assignees, labels, archived, summary, agent, columnId, index, ...location }) => {
       assertPermission(user, 'write')
       if (labels) assertNoReservedLabels(labels)
       const result = await resolveTaskBoard(taskId, location)
@@ -654,13 +737,48 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
       if (assignees !== undefined) result.card.assignees = assignees
       if (labels !== undefined) result.card.labels = labels
       if (archived !== undefined) result.card.archived = archived || undefined
+      if (summary !== undefined) result.card.summary = summary?.trim() || undefined
+      if (agent !== undefined) result.card.agent = agent?.trim() || undefined
       if (columnId !== undefined) {
         const targetColumn = result.board.columns.find((column) => column.id === columnId)
         if (!targetColumn) throw notFound('Column not found')
         result.column.cards.splice(result.cardIndex, 1)
         targetColumn.cards.splice(index ?? targetColumn.cards.length, 0, result.card)
       }
-      return toolResult(await writeBoard(result.page, result.board))
+      return toolResult(await writeBoard(result.page, result.board, resolveActor(agent ?? undefined)))
+    },
+  )
+
+  server.registerTool(
+    'claim_task',
+    {
+      title: 'Claim Task',
+      description: 'Claim a task for an agent and move it to In Progress. Fails with 409 if another agent already claimed it unless force is true.',
+      inputSchema: {
+        ...boardLocationSchema,
+        taskId: z.string().min(1),
+        agent: z.string().optional().describe('Agent identifier (e.g. claude, codex, cursor). Defaults to X-Wikindie-Agent header or API key label.'),
+        force: z.boolean().default(false).optional().describe('Take over even if another agent is already working on the task'),
+      },
+    },
+    async ({ taskId, agent, force = false, ...location }) => {
+      assertPermission(user, 'write')
+      const actor = resolveActor(agent)
+      const result = await resolveTaskBoard(taskId, location)
+      const currentOwner = result.card.agent || result.card.startedBy
+      if (!force && result.column.status === 'in_progress' && currentOwner && currentOwner.toLowerCase() !== actor.toLowerCase()) {
+        throw new AppError(409, `Task ${taskId} is already being worked on by ${currentOwner}. Pass force: true to take over.`)
+      }
+      const inProgressColumn = result.board.columns.find((column) => column.status === 'in_progress')
+      result.card.agent = actor
+      result.card.startedBy = actor
+      result.card.startedAt = result.card.startedAt ?? new Date().toISOString()
+      if (inProgressColumn && result.column.id !== inProgressColumn.id) {
+        result.column.cards.splice(result.cardIndex, 1)
+        inProgressColumn.cards.push(result.card)
+      }
+      const updated = await writeBoard(result.page, result.board, actor)
+      return toolResult({ task: result.card, boardPath: result.page.path, boardId: result.page.id, columnId: inProgressColumn?.id ?? result.column.id, page: updated })
     },
   )
 
@@ -676,17 +794,65 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
     'add_task_comment',
     {
       title: 'Add Task Comment',
-      description: 'Add a generic comment to a kanban task. A unique taskId can be used without a board location; otherwise provide boardPath or boardId with cardUid or columnId and index. Requires editor role.',
-      inputSchema: { ...taskCommentLocatorSchema, body: z.string().min(1) },
+      description: 'Add a comment to a kanban task. Clears an active waiting question by default unless keepWaiting is true. Requires editor role.',
+      inputSchema: { ...taskCommentLocatorSchema, body: z.string().min(1), agent: z.string().optional(), keepWaiting: z.boolean().default(false).optional() },
     },
-    async ({ body, ...input }) => {
+    async ({ body, agent, keepWaiting = false, ...input }) => {
       assertPermission(user, 'write')
+      const actor = resolveActor(agent)
       const { page, board, ...match } = await resolveTaskCommentTarget(input)
       if (!match.card.uid) match.card.uid = generateCardUid()
-      const comment = createTaskComment(requireCommentBody(body), user.username)
+      const comment = createTaskComment(requireCommentBody(body), actor)
       match.card.comments = [...(match.card.comments ?? []), comment]
-      const updated = await writeBoard(page, board)
+      if (!keepWaiting && match.card.waiting) match.card.waiting = undefined
+      const updated = await writeBoard(page, board, actor)
       return toolResult({ comment, task: match.card, boardPath: page.path, boardId: page.id, columnId: match.column.id, page: updated })
+    },
+  )
+
+  server.registerTool(
+    'ask_task',
+    {
+      title: 'Ask Human On Task',
+      description: 'Flag a task as waiting on the human with a short, plain question. Surfaces in Needs you and the global indicator until answered or cleared.',
+      inputSchema: {
+        ...boardLocationSchema,
+        taskId: z.string().min(1),
+        question: z.string().min(1).describe('Short plain question for the human'),
+        agent: z.string().optional().describe('Agent name asking the question'),
+      },
+    },
+    async ({ taskId, question, agent, ...location }) => {
+      assertPermission(user, 'write')
+      const actor = resolveActor(agent)
+      const cleanQuestion = question.trim()
+      if (!cleanQuestion) throw new AppError(400, 'Question is required')
+      const result = await resolveTaskBoard(taskId, location)
+      if (!result.card.uid) result.card.uid = generateCardUid()
+      result.card.agent = result.card.agent || actor
+      result.card.waiting = {
+        question: cleanQuestion,
+        by: actor,
+        at: new Date().toISOString(),
+      }
+      const updated = await writeBoard(result.page, result.board, actor)
+      return toolResult({ task: result.card, boardPath: result.page.path, boardId: result.page.id, columnId: result.column.id, page: updated })
+    },
+  )
+
+  server.registerTool(
+    'clear_task_question',
+    {
+      title: 'Clear Task Question',
+      description: 'Clear an active waiting-for-human question on a task.',
+      inputSchema: { ...boardLocationSchema, taskId: z.string().min(1) },
+    },
+    async ({ taskId, ...location }) => {
+      assertPermission(user, 'write')
+      const result = await resolveTaskBoard(taskId, location)
+      result.card.waiting = undefined
+      const updated = await writeBoard(result.page, result.board, user.username)
+      return toolResult({ task: result.card, boardPath: result.page.path, boardId: result.page.id, columnId: result.column.id, page: updated })
     },
   )
 
@@ -726,15 +892,40 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
     },
   )
 
-  const moveTaskInputSchema = { ...boardLocationSchema, taskId: z.string().min(1), columnId: z.string().min(1), index: z.number().int().min(0).optional() }
-  const moveTaskHandler = async ({ taskId, columnId, index, ...location }: { taskId: string; columnId: string; index?: number; boardPath?: string; boardId?: string }) => {
+  const moveTaskInputSchema = {
+    ...boardLocationSchema,
+    taskId: z.string().min(1),
+    columnId: z.string().min(1),
+    index: z.number().int().min(0).optional(),
+    summary: z.string().optional().describe('Short plain-language summary when moving to done'),
+    agent: z.string().optional().describe('Agent name for startedBy/completedBy attribution'),
+  }
+  const moveTaskHandler = async ({
+    taskId,
+    columnId,
+    index,
+    summary,
+    agent,
+    ...location
+  }: {
+    taskId: string
+    columnId: string
+    index?: number
+    summary?: string
+    agent?: string
+    boardPath?: string
+    boardId?: string
+  }) => {
     assertPermission(user, 'write')
+    const actor = resolveActor(agent)
     const result = await resolveTaskBoard(taskId, location)
     const targetColumn = result.board.columns.find((column) => column.id === columnId)
     if (!targetColumn) throw notFound('Column not found')
+    if (summary !== undefined) result.card.summary = summary.trim() || undefined
+    if (agent?.trim()) result.card.agent = agent.trim()
     result.column.cards.splice(result.cardIndex, 1)
     targetColumn.cards.splice(index ?? targetColumn.cards.length, 0, result.card)
-    return toolResult(await writeBoard(result.page, result.board))
+    return toolResult(await writeBoard(result.page, result.board, actor))
   }
 
   server.registerTool('move_task', { title: 'Move Task', description: 'Move a task to another column on the same board.', inputSchema: moveTaskInputSchema }, moveTaskHandler)

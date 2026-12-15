@@ -1,24 +1,19 @@
-import { ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, Eye, ListChecks, Pencil, Plus, Save, Settings } from 'lucide-react'
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { BookOpen, CheckCircle2, ChevronDown, ChevronRight, FileText, MoreHorizontal, Network, Pencil, Plus, Save, Settings, Trash2 } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type PageBundle, type PageSection } from '../../lib/api'
-import { useMobileTaskPanel } from '../layout/AppLayout'
-import { breadcrumbsFromPath, findTreeNode, goBack, pageNameFromPath, pageUrl } from '../../lib/paths'
+import { useZoomOutToMap } from '../../hooks/useZoomOutToMap'
+import { deskQuery, RailButton, RailMenu, RailMenuItem, railMenuDivider, RailSlot } from '../layout/LeftRail'
+import { useMediaQuery } from '../kanban/roundtable/Roundtable'
+import { findTreeNode, pageNameFromPath, pageUrl } from '../../lib/paths'
 import { canDelete, canWrite, useAuthStore, useFilesStore } from '../../lib/store'
-import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
 import { Button } from '../ui/Button'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
 import { MarkdownPreview } from './MarkdownPreview'
-
-function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-}
+import { PageSectionMap } from './PageSectionMap'
+import { SectionSheet } from './SectionSheet'
+import { addSection as createPageSection, pageSections, sectionWriteEvents, type PageSectionItem } from '../../lib/pageSections'
 
 function textStats(value: string) {
   const trimmed = value.trim()
@@ -63,12 +58,13 @@ export function Editor({
   onEditingChange?: (active: boolean) => void
   onPageChange: (page: PageBundle) => void
 }) {
-  const navigate = useNavigate()
   const tree = useFilesStore((state) => state.tree)
   const role = useAuthStore((state) => state.role)
   const mayWrite = canWrite(role)
   const mayDelete = canDelete(role)
-  const { openTasks } = useMobileTaskPanel()
+  const navigate = useNavigate()
+  const desk = useMediaQuery(deskQuery)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [content, setContent] = useState(page.content)
   const [savedContent, setSavedContent] = useState(page.content)
   const [editing, setEditing] = useState(false)
@@ -85,6 +81,16 @@ export function Editor({
   const [editingSection, setEditingSection] = useState<string | null>(null)
   const [addingSection, setAddingSection] = useState(false)
   const [newSectionTitle, setNewSectionTitle] = useState('')
+  const [view, setView] = useState<'grid' | 'document'>('grid')
+  const [openSection, setOpenSection] = useState<{ section: PageSectionItem; startEditing?: boolean } | null>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  // Autosave does not call onPageChange, so build the grid from what was last saved.
+  const gridPage = useMemo(() => ({ ...page, content: savedContent }), [page, savedContent])
+  const gridSections = useMemo(() => pageSections(gridPage), [gridPage])
+  const countWrite = (events: number) => {
+    localWriteEventsToIgnore.current += events
+  }
 
   const frontmatter = useMemo(
     () => ({
@@ -96,14 +102,6 @@ export function Editor({
   )
 
   const childPages = useMemo(() => findTreeNode(tree, page.path)?.children ?? [], [page.path, tree])
-  const breadcrumbs = useMemo(
-    () => breadcrumbsFromPath(page.path).map((c) => ({
-      ...c,
-      label: findTreeNode(tree, c.path)?.title ?? c.label,
-    })),
-    [page.path, tree],
-  )
-  const showBreadcrumbs = breadcrumbs.length > 1
   const stats = useMemo(() => {
     const sectionContent = Object.values(sectionDrafts).map((section) => section.content)
     return textStats([editing ? content : savedContent, ...sectionContent].join('\n\n'))
@@ -124,10 +122,13 @@ export function Editor({
     setSectionDrafts(nextDrafts)
   }, [page])
 
+  // A sheet belongs to one page: close it when a link moves us to another.
+  useEffect(() => setOpenSection(null), [page.path])
+
   useEffect(() => {
-    onEditingChange?.(editing || Boolean(editingSection) || status === 'dirty' || status === 'saving')
+    onEditingChange?.(editing || Boolean(editingSection) || Boolean(openSection) || status === 'dirty' || status === 'saving')
     return () => onEditingChange?.(false)
-  }, [editing, editingSection, onEditingChange, status])
+  }, [editing, editingSection, onEditingChange, openSection, status])
 
   useEffect(() => {
     if (status !== 'dirty' || !mayWrite) return
@@ -155,12 +156,12 @@ export function Editor({
         localWriteEventsToIgnore.current -= 1
         return
       }
-      if (editing || editingSection || status === 'dirty' || status === 'saving') setExternalChange(true)
+      if (editing || editingSection || openSection || status === 'dirty' || status === 'saving') setExternalChange(true)
       else void api.page(page.path).then(onPageChange)
     }
     window.addEventListener('wikindie:event', handler)
     return () => window.removeEventListener('wikindie:event', handler)
-  }, [editing, editingSection, onPageChange, page.path, status])
+  }, [editing, editingSection, onPageChange, openSection, page.path, status])
 
   const saveNow = async () => {
     if (!mayWrite) return
@@ -180,6 +181,12 @@ export function Editor({
   const showPreview = async () => {
     if (status === 'dirty') await saveNow()
     setEditing(false)
+  }
+
+  const showGrid = async () => {
+    if (status === 'dirty') await saveNow()
+    setEditing(false)
+    setView('grid')
   }
 
   const saveMeta = async () => {
@@ -223,121 +230,144 @@ export function Editor({
     if (!mayWrite) return
     const titleValue = newSectionTitle.trim()
     if (!titleValue) return
-    const slug = slugify(titleValue) || 'section'
-    const sectionPath = `_sections/${slug}.md`
-    localWriteEventsToIgnore.current += 2
+    const events = sectionWriteEvents(page.sections.length ? 'new-file' : 'heading')
+    localWriteEventsToIgnore.current += events
     try {
-      const updated = await api.upsertSection(page.path, sectionPath, titleValue, `# ${titleValue}\n`)
+      const updated = await createPageSection(gridPage, titleValue)
       onPageChange(updated)
       setAddingSection(false)
       setNewSectionTitle('')
     } catch {
-      localWriteEventsToIgnore.current -= 2
+      localWriteEventsToIgnore.current -= events
     }
   }
 
-  return (
-    <section className="flex h-full min-h-0 flex-col">
-      <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-panel px-3 md:px-4">
-        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <button
-            className="grid size-8 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
-            onClick={() => goBack(navigate)}
-            title="Go back"
-            aria-label="Go back"
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <nav className="flex min-w-0 items-center gap-1 overflow-hidden text-sm text-text-muted" aria-label="Page breadcrumbs">
-            {(showBreadcrumbs ? breadcrumbs : [{ label: title, path: page.path }]).map((crumb, index) => (
-              <Fragment key={crumb.path}>
-                {showBreadcrumbs && breadcrumbs.length > 2 && index === breadcrumbs.length - 2 && <span className="shrink-0 rounded px-1 py-1 text-text-muted/70 sm:hidden">...</span>}
-                <span className={`flex min-w-0 items-center gap-1 ${showBreadcrumbs && breadcrumbs.length > 2 && index < breadcrumbs.length - 2 ? 'hidden sm:flex' : ''}`}>
-                  {index > 0 && <span className="text-text-muted/50">/</span>}
-                  <Link className="max-w-[110px] truncate rounded px-1.5 py-1 hover:bg-accent/10 hover:text-text sm:max-w-[130px] md:max-w-[180px]" to={pageUrl(crumb.path)}>
-                    {crumb.label}
-                  </Link>
-                </span>
-              </Fragment>
-            ))}
-          </nav>
-        </div>
+  const deletePage = async () => {
+    if (!mayDelete) return
+    await api.removePage(page.path)
+    const parent = page.path.slice(0, Math.max(0, page.path.lastIndexOf('/')))
+    navigate(parent ? pageUrl(parent) : '/')
+  }
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-text-muted sm:flex">
-            <span className={`size-1.5 rounded-full ${status === 'saved' ? 'bg-success' : status === 'saving' ? 'bg-warning' : 'bg-info'}`} />
-            {statusLabel}
-          </span>
-          {mayWrite && (
-            <div className="hidden rounded-md border border-control-border bg-control p-0.5 text-sm sm:flex">
-              <button
-                className={`rounded-md px-3 py-1.5 transition ${editing ? 'bg-accent text-white shadow-sm shadow-accent/30' : 'text-text-muted hover:bg-control-hover hover:text-text'}`}
-                onClick={() => setEditing(true)}
-                type="button"
-              >
-                Edit
-              </button>
-              <button
-                className={`rounded-md px-3 py-1.5 transition ${!editing ? 'bg-accent text-white shadow-sm shadow-accent/30' : 'text-text-muted hover:bg-control-hover hover:text-text'}`}
-                onClick={() => void showPreview()}
-                disabled={status === 'saving'}
-                type="button"
-              >
-                Preview
-              </button>
+  const hasOrbitSections = useMemo(
+    () => gridSections.some((item) => item.kind === 'heading' || item.kind === 'file'),
+    [gridSections],
+  )
+  const isMapMode = view === 'grid' && !metaEditing
+
+  const zoomOutProgress = useZoomOutToMap({
+    containerRef: sectionRef,
+    scrollContainerRef: view === 'document' || !desk ? gridRef : undefined,
+    pagePath: page.path,
+    // PageSectionMap handles smooth damped wheel zoom-out directly when orbiting sections are present.
+    disabled: editing || Boolean(openSection) || metaEditing || addingSection || (isMapMode && desk && hasOrbitSections),
+  })
+
+  return (
+    <>
+    {status !== 'saved' && (
+      <span className="absolute right-4 top-5 z-10 rounded-full border-[1.5px] border-edge bg-card px-2.5 py-0.5 font-mono text-[11px] text-text-muted shadow-hard-sm">{statusLabel}</span>
+    )}
+    <section
+      ref={sectionRef}
+      className={
+        isMapMode
+          ? 'relative flex h-full min-h-0 flex-col overflow-hidden transition-transform duration-150'
+          : 'relative mx-2 mt-[60px] flex h-[calc(100%-60px)] min-h-0 flex-col overflow-hidden rounded-t-3xl border-[1.5px] border-b-0 border-edge bg-content shadow-hard transition-transform duration-150 sm:mx-3'
+      }
+      style={zoomOutProgress > 0 ? { transform: `scale(${1 - zoomOutProgress * 0.05})` } : undefined}
+    >
+      <h1 className="sr-only">{title}</h1>
+      <RailSlot>
+        <RailButton active={view === 'grid'} icon={<Network size={18} />} label="Brain dump view" only="desktop" onClick={() => void showGrid()} short="Dump" />
+        <RailButton active={view === 'document'} icon={<FileText size={18} />} label="Document view" only="desktop" onClick={() => setView('document')} short="Doc" />
+        {mayWrite && (
+          <RailMenu icon={<Plus size={18} />} label="Add section" onOpenChange={setAddingSection} only="desktop" open={addingSection} popoverClassName="w-[280px]" short="Section">
+            <form
+              className="flex flex-col gap-2 p-1"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void addSection()
+              }}
+            >
+              <input
+                autoFocus
+                aria-label="Section title"
+                className="min-w-0 rounded-xl border-[1.5px] border-edge bg-input px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                onChange={(event) => setNewSectionTitle(event.target.value)}
+                placeholder="Section title"
+                value={newSectionTitle}
+              />
+              <Button disabled={!newSectionTitle.trim()} type="submit" variant="primary">Create section</Button>
+            </form>
+          </RailMenu>
+        )}
+        {mayWrite && view === 'document' && (
+          <RailButton
+            active={editing}
+            icon={editing ? <BookOpen size={18} /> : <Pencil size={18} />}
+            label={editing ? 'Read' : 'Edit'}
+            only="desktop"
+            onClick={() => (editing ? void showPreview() : setEditing(true))}
+          />
+        )}
+        <RailMenu icon={<MoreHorizontal size={18} />} label="More page actions" onOpenChange={(open) => { if (!open) setConfirmDelete(false) }} popoverClassName="w-[220px]" short="More">
+          {(close) => (
+            <>
+              <div className="min-[900px]:hidden">
+                <RailMenuItem active={view === 'grid'} icon={<Network size={15} />} onSelect={() => { void showGrid(); close() }}>Brain dump view</RailMenuItem>
+                <RailMenuItem active={view === 'document'} icon={<FileText size={15} />} onSelect={() => { setView('document'); close() }}>Document view</RailMenuItem>
+                {mayWrite && view === 'document' && (
+                  <RailMenuItem icon={editing ? <BookOpen size={15} /> : <Pencil size={15} />} onSelect={() => { if (editing) void showPreview(); else setEditing(true); close() }}>
+                    {editing ? 'Read' : 'Edit'}
+                  </RailMenuItem>
+                )}
+                {mayWrite && (
+                  <RailMenuItem icon={<Plus size={15} />} onSelect={() => { close(); setAddingSection(true) }}>Add section</RailMenuItem>
+                )}
+                {railMenuDivider}
+              </div>
+              {mayWrite && (
+                <RailMenuItem icon={<Settings size={15} />} onSelect={() => { setMetaEditing((open) => !open); close() }}>
+                  {metaEditing ? 'Close page meta' : 'Page meta'}
+                </RailMenuItem>
+              )}
+              {mayWrite && (
+                <RailMenuItem disabled={status === 'saving'} icon={<Save size={15} />} onSelect={() => { void saveNow(); close() }}>Save now</RailMenuItem>
+              )}
+              {mayDelete && railMenuDivider}
+              {mayDelete && (
+                <RailMenuItem danger icon={<Trash2 size={15} />} onSelect={() => (confirmDelete ? void deletePage() : setConfirmDelete(true))}>
+                  {confirmDelete ? 'Click again to delete' : 'Delete page'}
+                </RailMenuItem>
+              )}
+            </>
+          )}
+        </RailMenu>
+      </RailSlot>
+
+      {isMapMode ? (
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {externalChange && (
+            <div className="absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full border border-warning/40 bg-card px-4 py-1.5 text-xs font-medium text-warning shadow-hard-sm">
+              This page changed on disk while you had local edits.
             </div>
           )}
-          <button
-            className="grid size-9 shrink-0 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text xl:hidden"
-            onClick={openTasks}
-            title="Task overview"
-            aria-label="Open task overview"
-            type="button"
-          >
-            <ListChecks size={16} />
-          </button>
-          <ActionMenu
-            buttonClassName="grid size-9 place-items-center rounded-md text-text-muted transition hover:bg-accent/10 hover:text-text"
-            iconSize={18}
-            label="Page actions"
-            menuClassName="w-52"
-          >
-            {({ close }) => (
-              <>
-                {mayWrite && (
-                  <ActionMenuItem onSelect={() => { setEditing(true); close() }}>
-                    <Pencil size={15} /> Edit
-                  </ActionMenuItem>
-                )}
-                {mayWrite && (
-                  <ActionMenuItem disabled={status === 'saving'} onSelect={() => { void showPreview(); close() }}>
-                    <Eye size={15} /> Preview
-                  </ActionMenuItem>
-                )}
-                {mayWrite && <div className="my-1 border-t border-border" />}
-                {mayWrite && (
-                  <ActionMenuItem onSelect={() => { setMetaEditing((open) => !open); close() }}>
-                    <Settings size={15} /> {metaEditing ? 'Close page meta' : 'Page meta'}
-                  </ActionMenuItem>
-                )}
-                {mayWrite && (
-                  <ActionMenuItem onSelect={() => { setAddingSection((open) => !open); close() }}>
-                    <Plus size={15} /> {addingSection ? 'Close section form' : 'Add section'}
-                  </ActionMenuItem>
-                )}
-                {mayWrite && (
-                  <ActionMenuItem disabled={status === 'saving'} onSelect={() => { void saveNow(); close() }}>
-                    <Save size={15} /> Save now
-                  </ActionMenuItem>
-                )}
-                {!mayWrite && <div className="px-3 py-2 text-sm text-text-muted">Read only</div>}
-              </>
-            )}
-          </ActionMenu>
+          <PageSectionMap
+            icon={icon || undefined}
+            mayWrite={mayWrite}
+            onOpenSection={(section, startEditing) => setOpenSection({ section, startEditing })}
+            pagePath={page.path}
+            sections={gridSections}
+            sheetOpen={Boolean(openSection)}
+            title={title}
+          />
         </div>
-      </header>
-
-      <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto bg-content">
+      ) : (
+      <div
+        className="workspace-scroll min-h-0 flex-1 overflow-y-auto bg-content"
+        ref={gridRef}
+      >
         <div className="mx-auto w-full max-w-5xl p-5 md:p-10">
           {externalChange && <div className="mb-6 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">This page changed on disk while you had local edits.</div>}
 
@@ -387,7 +417,7 @@ export function Editor({
             </article>
           )}
 
-          {childPages.length > 0 && (
+          {childPages.length > 0 && view === 'document' && (
             <div className="mb-6 rounded-md border border-border bg-card shadow-sm shadow-shadow">
               <button
                 aria-expanded={childPagesOpen}
@@ -441,29 +471,11 @@ export function Editor({
             </div>
           )}
 
-          <div>
+          {view === 'document' && <div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-lg font-semibold">Sections</h3>
         </div>
 
-        {mayWrite && addingSection && (
-          <form
-            className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface p-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void addSection()
-            }}
-          >
-            <input
-              autoFocus
-              value={newSectionTitle}
-              onChange={(event) => setNewSectionTitle(event.target.value)}
-              className="min-w-0 flex-1 rounded border border-accent bg-input px-3 py-2 text-sm text-text outline-none"
-              placeholder="Section title"
-            />
-            <Button type="submit">Create</Button>
-          </form>
-        )}
 
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {page.sections.map((section) => {
@@ -517,23 +529,50 @@ export function Editor({
             </div>
           )}
         </div>
-          </div>
+          </div>}
       </div>
       </div>
+      )}
 
-      <footer className="flex min-h-10 shrink-0 items-center justify-between gap-3 border-t border-border bg-panel px-3 text-xs text-text-muted md:px-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span>{stats.words.toLocaleString()} words</span>
-          <span>{stats.characters.toLocaleString()} characters</span>
-          <span>{formatDiskSize(page.diskSizeBytes)} disk</span>
+      {!isMapMode && (
+        <footer className="flex min-h-10 shrink-0 items-center justify-between gap-3 border-t border-border bg-panel px-3 text-xs text-text-muted md:px-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span>{stats.words.toLocaleString()} words</span>
+            <span>{stats.characters.toLocaleString()} characters</span>
+            <span>{formatDiskSize(page.diskSizeBytes)} disk</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="hidden items-center gap-1.5 sm:flex">
+              <CheckCircle2 size={13} className={status === 'saved' ? 'text-success' : 'text-text-muted'} /> Markdown
+            </span>
+            <span>{editing ? 'Editing' : 'Live Preview'}</span>
+          </div>
+        </footer>
+      )}
+      {zoomOutProgress > 0 && (
+        <div className="pointer-events-none absolute bottom-12 left-1/2 z-40 w-56 -translate-x-1/2 overflow-hidden rounded-full border-[1.5px] border-accent bg-card/95 px-3.5 py-2 text-center shadow-hard">
+          <span className="block text-xs font-semibold text-text-heading">Zooming out to Mind Map...</span>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface">
+            <div className="h-full w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${zoomOutProgress})` }} />
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="hidden items-center gap-1.5 sm:flex">
-            <CheckCircle2 size={13} className={status === 'saved' ? 'text-success' : 'text-text-muted'} /> Markdown
-          </span>
-          <span>{editing ? 'Editing' : 'Live Preview'}</span>
-        </div>
-      </footer>
+      )}
+      {openSection && (
+        <SectionSheet
+          key={openSection.section.key}
+          page={gridPage}
+          section={openSection.section}
+          startEditing={openSection.startEditing}
+          mayWrite={mayWrite}
+          onClose={() => setOpenSection(null)}
+          onSaved={(updated) => {
+            onPageChange(updated)
+            setOpenSection(null)
+          }}
+          onWrite={countWrite}
+        />
+      )}
     </section>
+    </>
   )
 }

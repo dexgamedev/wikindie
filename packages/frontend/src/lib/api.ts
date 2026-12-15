@@ -55,6 +55,12 @@ export interface AttachmentMeta {
   url: string
 }
 
+export interface TaskWaiting {
+  question: string
+  by?: string
+  at: string
+}
+
 export interface KanbanCard {
   uid?: string
   id?: string
@@ -67,6 +73,13 @@ export interface KanbanCard {
   assignees: string[]
   labels: string[]
   archived?: boolean
+  agent?: string
+  startedAt?: string
+  startedBy?: string
+  completedAt?: string
+  completedBy?: string
+  summary?: string
+  waiting?: TaskWaiting
 }
 
 export interface KanbanColumn {
@@ -111,10 +124,18 @@ export interface TaskInfo {
   description?: string
   comments?: TaskComment[]
   priority?: CardPriority
+  dueAt?: string
   type?: CardType
   assignees: string[]
   labels: string[]
   archived?: boolean
+  agent?: string
+  startedAt?: string
+  startedBy?: string
+  completedAt?: string
+  completedBy?: string
+  summary?: string
+  waiting?: TaskWaiting
   boardId?: string
   boardPath: string
   boardTitle: string
@@ -256,8 +277,9 @@ export const api = {
   deleteApiKey: (id: string) => request<{ ok: true }>(`/api/auth/apikeys/${encodeURIComponent(id)}/permanent`, { method: 'DELETE' }),
   tree: () => request<{ tree: TreeNode[] }>('/api/tree'),
   users: () => request<{ users: { username: string }[] }>('/api/users'),
+  attention: () => request<{ items: TaskInfo[] }>('/api/attention'),
   page: (path: string) => request<PageBundle>(`/api/page/${encodePath(path)}`),
-  taskOverview: (path: string) => request<TaskOverview>(`/api/page/${encodePath(path)}/tasks`),
+  allTasks: () => request<TaskOverview>('/api/tasks'),
   writePage: (path: string, content: string, frontmatter: Record<string, unknown>) =>
     request<PageBundle>(`/api/page/${encodePath(path)}`, {
       method: 'PUT',
@@ -292,7 +314,7 @@ export const api = {
   kanban: (path: string) => request<PageBundle & { board: KanbanBoard }>(`/api/kanban/${encodePath(path)}`),
   saveKanban: (path: string, board: KanbanBoard) =>
     request<PageBundle & { board: KanbanBoard }>(`/api/kanban/${encodePath(path)}`, { method: 'PUT', body: JSON.stringify({ board }) }),
-  addTaskComment: (path: string, input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string }) =>
+  addTaskComment: (path: string, input: { taskId?: string; cardUid?: string; columnId?: string; index?: number; body: string; clearWaiting?: boolean }) =>
     request<PageBundle & { board: KanbanBoard; comment: TaskComment; card: KanbanCard }>(`/api/kanban-comments/${encodePath(path)}`, { method: 'POST', body: JSON.stringify(input) }),
   updateTaskComment: (path: string, commentId: string, body: string) =>
     request<PageBundle & { board: KanbanBoard; comment: TaskComment; card: KanbanCard }>(`/api/kanban-comments/${encodePath(path)}`, { method: 'PATCH', body: JSON.stringify({ commentId, body }) }),

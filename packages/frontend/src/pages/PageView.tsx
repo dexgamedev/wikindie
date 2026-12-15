@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { Editor } from '../components/editor/Editor'
 import { KanbanBoard } from '../components/kanban/KanbanBoard'
 import { Spinner } from '../components/ui/Spinner'
@@ -21,6 +21,8 @@ function isCurrentPageEvent(currentPath: string, changedFilePath?: string) {
 
 export function PageView() {
   const params = useParams()
+  const location = useLocation()
+  const fromMap = Boolean((location.state as { fromMap?: boolean } | null)?.fromMap)
   const path = useMemo(() => paramToPath(params['*']), [params])
   const [page, setPage] = useState<PageBundle | null>(null)
   const [error, setError] = useState('')
@@ -68,15 +70,21 @@ export function PageView() {
   if (!page) return <div className="p-8"><Spinner /></div>
   if (page.type === 'board' && page.board) {
     return (
-      <KanbanBoard
-        path={page.path}
-        initial={page.board}
-        title={typeof page.frontmatter.title === 'string' ? page.frontmatter.title : undefined}
-        icon={typeof page.frontmatter.icon === 'string' ? page.frontmatter.icon : undefined}
-        frontmatter={page.frontmatter}
-        onPageChange={(next) => { pageCache.set(next.path, next); setPage(next) }}
-      />
+      <div key={page.path} className={`h-full ${fromMap ? 'mm-page-enter' : ''}`}>
+        <KanbanBoard
+          path={page.path}
+          initial={page.board}
+          title={typeof page.frontmatter.title === 'string' ? page.frontmatter.title : undefined}
+          icon={typeof page.frontmatter.icon === 'string' ? page.frontmatter.icon : undefined}
+          frontmatter={page.frontmatter}
+          onPageChange={(next) => { pageCache.set(next.path, next); setPage(next) }}
+        />
+      </div>
     )
   }
-  return <Editor page={page} onEditingChange={setLocalEditing} onPageChange={(next) => { pageCache.set(next.path, next); setPage(next) }} />
+  return (
+    <div key={page.path} className={`h-full ${fromMap ? 'mm-page-enter' : ''}`}>
+      <Editor page={page} onEditingChange={setLocalEditing} onPageChange={(next) => { pageCache.set(next.path, next); setPage(next) }} />
+    </div>
+  )
 }

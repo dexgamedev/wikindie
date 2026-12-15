@@ -5,6 +5,7 @@ import { McpConnectionPanel } from '../components/integrations/McpConnectionPane
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { PasswordInput } from '../components/ui/PasswordInput'
+import { SelectMenu } from '../components/ui/SelectMenu'
 import { api, type ApiKeyRecord } from '../lib/api'
 import { adminApi, type AdminUser } from '../lib/adminApi'
 import { roleBadgeClass } from '../lib/badges'
@@ -23,15 +24,13 @@ function resolveTab(value: string | null, isAdmin: boolean): DashboardTab {
 
 function RoleSelect({ value, onChange, options }: { value: Role; onChange: (role: Role) => void; options: Role[] }) {
   return (
-    <select
-      className="rounded-md border border-border bg-input px-2 py-2 text-sm text-text outline-none focus:border-accent"
+    <SelectMenu
+      ariaLabel="Role"
+      buttonClassName="rounded-xl bg-input py-1.5 font-medium"
+      onChange={(next) => onChange(next as Role)}
+      options={options.map((role) => ({ value: role, label: role }))}
       value={value}
-      onChange={(event) => onChange(event.target.value as Role)}
-    >
-      {options.map((role) => (
-        <option key={role} value={role}>{role}</option>
-      ))}
-    </select>
+    />
   )
 }
 
@@ -287,7 +286,7 @@ export function DashboardPage() {
         {tabs.map((item) => (
           <button
             key={item.id}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition ${tab === item.id ? 'bg-accent text-white' : 'bg-control text-text-muted hover:bg-control-hover hover:text-text'}`}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition ${tab === item.id ? 'bg-accent-warm text-accent-foreground' : 'bg-control text-text-muted hover:bg-control-hover hover:text-text'}`}
             onClick={() => setTab(item.id)}
           >
             {item.id === 'users' && <Shield size={14} />}

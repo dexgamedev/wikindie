@@ -4,6 +4,14 @@ export function pageUrl(path: string) {
   return `/page/${encodePath(path)}`
 }
 
+export function atlasUrl(publicDefaultPage?: string) {
+  return publicDefaultPage ? '/atlas' : '/'
+}
+
+export function isAtlasPath(pathname: string) {
+  return pathname === '/' || pathname === '/atlas'
+}
+
 export function pagePathFromLocation(pathname: string) {
   if (!pathname.startsWith('/page/')) return ''
   try {
@@ -38,4 +46,12 @@ export function findTreeNode(nodes: TreeNode[], path: string): TreeNode | undefi
 export function goBack(navigate: { (delta: number): void; (to: string): void }) {
   if (window.history.length > 1) navigate(-1)
   else navigate('/')
+}
+
+export function flattenTree(nodes: TreeNode[]): TreeNode[] {
+  return nodes.flatMap((node) => [node, ...flattenTree(node.children ?? [])])
+}
+
+export function countDescendants(node: TreeNode): number {
+  return (node.children ?? []).reduce((sum, child) => sum + 1 + countDescendants(child), 0)
 }

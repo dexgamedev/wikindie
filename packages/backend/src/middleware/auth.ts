@@ -21,7 +21,12 @@ export async function authenticateToken(token: string): Promise<SessionUser> {
     if (!apiKey) throw new Error('Invalid API key')
     const user = await findUserById(apiKey.userId)
     if (!user) throw new Error('Invalid API key user')
-    return { id: user.id, username: user.username, role: capRole(apiKey.role, user.role) }
+    return {
+      id: user.id,
+      username: user.username,
+      role: capRole(apiKey.role, user.role),
+      ...(apiKey.label?.trim() ? { apiKeyLabel: apiKey.label.trim() } : {}),
+    }
   }
 
   if (token.split('.').length === 3) {
