@@ -41,12 +41,40 @@ function useElementSize() {
   return [setEl, size] as const
 }
 
-// Cards hug their content but never exceed these heights, so the "how many fit" math is a safe upper bound and the desk never scrolls.
+// Cards hug their content; per-card estimates keep the desk filled without overflowing or scrolling.
 const nextCardH = 118
 const agentCardH = 128
 const compactAgentCardH = 82
-const cardGap = 10
+const cardGap = 8
+const moreButtonH = 40
 const fits = (space: number, cardH: number) => Math.floor((space + cardGap) / (cardH + cardGap))
+
+function estimateNextCardH(item: IndexedCard, editable: boolean, showAssignees: boolean) {
+  const card = item.card
+  const hasTopRow = Boolean(card.id || card.type === 'bug' || card.priority || (!card.archived && card.dueAt) || item.column.status === 'custom')
+  const hasPeople = Boolean(cardAgentName(card, 'active')) || (showAssignees && Boolean(card.assignees?.length))
+  const hasSecondLine = hasPeople || Boolean(card.description && plainText(card.description))
+  // Padding + border + title (+2nd line wrap room when no snippet) + optional chip/snippet/action rows.
+  return 46 + (hasTopRow ? 22 : 0) + (hasSecondLine ? 18 : 6) + (editable ? 30 : 0)
+}
+
+function fitNextCount(items: IndexedCard[], availableH: number, editable: boolean, showAssignees: boolean) {
+  if (!items.length) return 0
+  if (availableH <= 0) return Math.min(items.length, 4)
+  const heights = items.map((item) => estimateNextCardH(item, editable, showAssignees))
+  const totalAll = heights.reduce((sum, h, i) => sum + h + (i > 0 ? cardGap : 0), 0)
+  if (totalAll <= availableH) return items.length
+  const budget = Math.max(0, availableH - moreButtonH)
+  let used = 0
+  let count = 0
+  for (const h of heights) {
+    const nextUsed = used + (count > 0 ? cardGap : 0) + h
+    if (count > 0 && nextUsed > budget) break
+    used = nextUsed
+    count += 1
+  }
+  return Math.max(1, count)
+}
 
 type SheetState = { kind: 'queue'; tab?: string } | { kind: 'shipped' } | null
 
@@ -82,7 +110,6 @@ export function Roundtable({
   const [seatPage, setSeatPage] = useState(0)
   const [fanOutKey, setFanOutKey] = useState<string | null>(null)
   const [sheet, setSheet] = useState<SheetState>(null)
-  const short = useMediaQuery('(max-height: 739px)')
   const flank = useMediaQuery(flankQuery)
 
   const canShip = editable && board.columns.some(isDoneColumn)
@@ -126,7 +153,7 @@ export function Roundtable({
   // Capacity from the measured regions, so a wrapping bar or a DecisionNote never pushes the dock off-screen.
   const [nextRegionRef, nextRegion] = useElementSize()
   const [agentRegionRef, agentRegion] = useElementSize()
-  const nextCap = stacked ? 4 : Math.min(short ? 3 : 4, nextRegion.h ? Math.max(1, fits(nextRegion.h, nextCardH)) : 3)
+  const nextCap = stacked ? 6 : fitNextCount(heroItems, nextRegion.h, editable, showAssignees)
   const agentCols = stacked ? 1 : agentRegion.w >= 560 ? 2 : 1
   // Too short for one full agent card (small window plus a DecisionNote): fall back to one-line cards.
   const compactAgents = !stacked && agentRegion.h > 0 && fits(agentRegion.h, agentCardH) === 0
@@ -254,23 +281,21 @@ export function Roundtable({
         {!hasFrontColumn && heroItems.length > 0 && <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-text-muted">Backlog</span>}
         <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">{heroItems.length}</span>
       </header>
-      <div className={`flex min-w-0 flex-col gap-2.5 ${stacked ? '' : 'min-h-0 flex-1'}`}>
-        <div ref={stacked ? undefined : nextRegionRef} className={stacked ? 'min-w-0' : 'min-h-0 min-w-0 flex-1'}>
-          {heroShown.length > 0 ? (
-            <ul className="grid min-w-0 content-start gap-2.5">
-              {heroShown.map((item) => (
-                <NextCard key={cardKey(item)} item={item} moves={movesFor(item)} onOpen={() => open(item)} showAssignees={showAssignees} />
-              ))}
-            </ul>
-          ) : (
-            <div className="flex flex-col items-start gap-2 rounded-2xl border-[1.5px] border-dashed border-border/80 px-3.5 py-3.5">
-              <p className="text-sm text-text-muted">{filtered ? 'No next targets match the filters.' : 'No next targets.'}</p>
-              {backlog.length > 0 && hasFrontColumn && (
-                <button className={actionButton} onClick={() => openQueue('backlog')} type="button"><Inbox size={11} /> Pull from Backlog</button>
-              )}
-            </div>
-          )}
-        </div>
+      <div ref={stacked ? undefined : nextRegionRef} className={`flex min-w-0 flex-col gap-2 ${stacked ? '' : 'min-h-0 flex-1'}`}>
+        {heroShown.length > 0 ? (
+          <ul className="grid min-w-0 content-start gap-2">
+            {heroShown.map((item) => (
+              <NextCard key={cardKey(item)} item={item} moves={movesFor(item)} onOpen={() => open(item)} showAssignees={showAssignees} />
+            ))}
+          </ul>
+        ) : (
+          <div className="flex flex-col items-start gap-2 rounded-2xl border-[1.5px] border-dashed border-border/80 px-3.5 py-3.5">
+            <p className="text-sm text-text-muted">{filtered ? 'No next targets match the filters.' : 'No next targets.'}</p>
+            {backlog.length > 0 && hasFrontColumn && (
+              <button className={actionButton} onClick={() => openQueue('backlog')} type="button"><Inbox size={11} /> Pull from Backlog</button>
+            )}
+          </div>
+        )}
         {heroMore > 0 && (
           <button className="shrink-0 self-stretch rounded-full border-2 border-edge bg-card px-3 py-1.5 text-xs font-bold text-text-heading shadow-hard-sm transition hover:border-accent" onClick={() => openQueue(heroTab)} type="button">
             +{heroMore} more in {hasFrontColumn ? 'Next Up' : 'Backlog'} ▸
@@ -346,7 +371,7 @@ export function Roundtable({
   }
   const stage = (
     <div
-      className={`grid shrink-0 grid-cols-[minmax(0,33fr)_minmax(0,67fr)] grid-rows-[minmax(0,1fr)] divide-x divide-border/80 transition-[width,height] duration-200 ${
+      className={`grid shrink-0 grid-cols-[minmax(236px,296px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] divide-x divide-border/80 transition-[width,height] duration-200 ${
         flank ? 'border-x border-border/80 px-6' : ''
       }`}
       style={stageStyle}
@@ -465,16 +490,19 @@ function CardTitle({ card, line }: { card: KanbanCard; line?: ReactNode }) {
 function NextCard({ item, moves, showAssignees, onOpen }: { item: IndexedCard; moves: QueueMoves; showAssignees: boolean; onOpen: () => void }) {
   // The narrow pane has no room for people beside the buttons, so they take the snippet's line.
   const hasPeople = Boolean(cardAgentName(item.card, 'active')) || (showAssignees && Boolean(item.card.assignees?.length))
+  const hasMoves = Boolean(moves.onPromote || moves.onStart || moves.onDefer)
   return (
     <li className={`flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border-2 border-edge bg-card px-3 py-2 shadow-hard ${openableCard}`} style={{ maxHeight: nextCardH }} {...cardOpenProps(item.card.title, onOpen)}>
       <span className="flex min-w-0 items-center gap-2 empty:hidden">
         <TaskChips card={item.card} />
-        {item.column.status === 'custom' && <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">{item.column.title}</span>}
+        {item.column.status === 'custom' && <span className="ml-auto min-w-0 truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">{item.column.title}</span>}
       </span>
       <CardTitle card={item.card} line={hasPeople && <CardPeople card={item.card} showAssignees={showAssignees} />} />
-      <span className="mt-0.5 flex empty:hidden">
-        <QueueActions {...moves} />
-      </span>
+      {hasMoves && (
+        <span className="mt-0.5 flex">
+          <QueueActions {...moves} />
+        </span>
+      )}
     </li>
   )
 }
