@@ -45,7 +45,7 @@ export function LoginPage() {
       <div className="flex w-full flex-1 flex-col items-center justify-center pb-6 pt-16">
         <WikindieLogo className="size-16 sm:size-[72px]" />
         <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-text-heading sm:text-4xl">Wikindie</h1>
-        <p className="mt-2 text-center text-sm text-text-muted">Your files. Your map. Your agents.</p>
+        <p className="mt-2 text-center text-sm text-text-muted">Production at the speed of thought.</p>
 
         <form
           onSubmit={submit}
