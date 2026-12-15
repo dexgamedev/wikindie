@@ -204,7 +204,7 @@ export function SearchOverlay({ query, setQuery, onClose }: { query: string; set
             aria-label="Search pages"
             className="min-w-0 flex-1 bg-transparent py-2 text-[15px] text-text outline-none placeholder:text-text-muted"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={dictation.listening ? 'Listening...' : 'Search pages (regex)...'}
+            placeholder={dictation.listening ? 'Listening...' : 'Search pages...'}
             ref={inputRef}
             spellCheck={false}
             value={query}

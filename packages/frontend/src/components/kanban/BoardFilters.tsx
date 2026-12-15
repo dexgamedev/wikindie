@@ -45,7 +45,7 @@ export function BoardFilterBar({ labels, assignees, showAssignees }: { labels: s
           aria-label="Search tasks"
           className="min-w-0 flex-1 bg-transparent py-1 text-xs text-text outline-none placeholder:text-text-muted"
           onChange={(event) => filters.setSearchPattern(event.target.value)}
-          placeholder="Search (regex)"
+          placeholder="Search tasks..."
           title={searchError ? `Regex ignored: ${searchError}` : undefined}
           value={filters.searchPattern}
         />
