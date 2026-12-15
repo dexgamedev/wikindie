@@ -2,7 +2,8 @@ import { ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { formatShortAge } from '../../../lib/age'
 import { cardKey, cardShippedSnippet, cardTimestamp, compareVersionLabelsDesc, dateBucketForIso, releaseLabelForCard, type DateBucket, type IndexedCard } from './boardModel'
-import { cardOpenProps, CardPeople, openableCard, pillToggle, Sheet, sheetLayout } from './parts'
+import { SegmentedPill } from '../../ui/SegmentedPill'
+import { cardOpenProps, CardPeople, openableCard, Sheet, sheetLayout } from './parts'
 
 type Group = { key: string; label: string; items: IndexedCard[]; defaultOpen: boolean }
 
@@ -68,13 +69,15 @@ export function ShippedLedger({ shipped, todayCount, showAssignees, onOpen, onCl
             <Search size={12} className="text-text-muted" />
             <input aria-label="Search shipped" autoFocus className="w-32 bg-transparent py-1 text-xs text-text outline-none placeholder:text-text-muted sm:w-44" onChange={(event) => setQuery(event.target.value)} placeholder="Search shipped..." value={query} />
           </label>
-          <div aria-label="Group shipped" className="inline-flex gap-0.5 rounded-full border-[1.5px] border-edge bg-card p-0.5" role="group">
-            {(['release', 'date'] as const).map((mode) => (
-              <button key={mode} aria-pressed={groupBy === mode} className={pillToggle(groupBy === mode)} onClick={() => setGroupBy(mode)} type="button">
-                {mode === 'release' ? 'By release' : 'By date'}
-              </button>
-            ))}
-          </div>
+          <SegmentedPill
+            ariaLabel="Group shipped"
+            onChange={setGroupBy}
+            options={[
+              { value: 'release' as const, label: 'By release' },
+              { value: 'date' as const, label: 'By date' },
+            ]}
+            value={groupBy}
+          />
         </>
       }
     >

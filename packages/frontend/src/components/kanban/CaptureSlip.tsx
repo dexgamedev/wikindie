@@ -6,8 +6,8 @@ import { isDoneColumn } from '../../lib/kanban'
 import { ctaButton } from '../ui/Button'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
 import { SelectMenu } from '../ui/SelectMenu'
+import { SegmentedPill } from '../ui/SegmentedPill'
 import { ZoneHeader } from '../ui/ZoneHeader'
-import { pillToggle } from './roundtable/parts'
 
 export interface CaptureDraft {
   title: string
@@ -117,14 +117,21 @@ export function CaptureSlip({ anchorRef, board, draft, onChange, onSubmit, onClo
           </button>
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-          <div aria-label="Type" className="inline-flex shrink-0 gap-0.5 rounded-full border-[1.5px] border-edge bg-card p-0.5" role="group">
-            {cardTypeOptions.map((option) => (
-              <button key={option.value} aria-pressed={draft.type === option.value} className={pillToggle(draft.type === option.value)} onClick={() => set({ type: option.value })} type="button">
-                <CardTypeIcon className={`size-3.5 ${draft.type === option.value ? '!text-content' : ''}`} type={option.value} />
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedPill
+            ariaLabel="Type"
+            className="shrink-0"
+            onChange={(type) => set({ type })}
+            options={cardTypeOptions.map((option) => ({
+              value: option.value,
+              label: (
+                <>
+                  <CardTypeIcon className={`size-3.5 ${draft.type === option.value ? '!text-content' : ''}`} type={option.value} />
+                  {option.label}
+                </>
+              ),
+            }))}
+            value={draft.type}
+          />
           {targets.length > 1 && (
             <SelectMenu
               ariaLabel="Into column"

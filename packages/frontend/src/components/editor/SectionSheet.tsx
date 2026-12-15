@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import type { PageBundle } from '../../lib/api'
 import { addSection, previewMarkdown, saveSection, sectionWriteEvents, type PageSectionItem } from '../../lib/pageSections'
 import { ctaButton } from '../ui/Button'
+import { SegmentedPill } from '../ui/SegmentedPill'
 import { zoneBand, ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 import { MarkdownPreview } from './MarkdownPreview'
 
@@ -135,22 +136,16 @@ export function SectionSheet({
           )}
           <ZoneRule />
           {mayWrite && (
-            <div className="flex items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-card p-0.5 text-xs" role="group" aria-label="Section mode">
-              {([
-                [false, 'Read', Eye],
-                [true, 'Edit', Pencil],
-              ] as const).map(([value, label, Icon]) => (
-                <button
-                  key={label}
-                  aria-pressed={editing === value}
-                  className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition ${editing === value ? 'bg-text text-content' : 'text-text-muted hover:text-text'}`}
-                  onClick={() => setEditing(value)}
-                  type="button"
-                >
-                  <Icon size={12} /> {label}
-                </button>
-              ))}
-            </div>
+            <SegmentedPill
+              ariaLabel="Section mode"
+              buttonClassName="py-1"
+              onChange={(mode) => setEditing(mode === 'edit')}
+              options={[
+                { value: 'read' as const, label: <><Eye size={12} /> Read</> },
+                { value: 'edit' as const, label: <><Pencil size={12} /> Edit</> },
+              ]}
+              value={editing ? 'edit' : 'read'}
+            />
           )}
           {mayWrite && (
             <button

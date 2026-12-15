@@ -6,9 +6,9 @@ import { formatShortAge } from '../../lib/age'
 import { briefingSections } from '../../lib/briefing'
 import { findTreeNode, pageUrl } from '../../lib/paths'
 import { useFilesStore, useGuestMode } from '../../lib/store'
-import { pillToggle } from '../kanban/roundtable/parts'
 import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
 import { AssigneeStack } from '../ui/AssigneeBadges'
+import { SegmentedPill } from '../ui/SegmentedPill'
 import { ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 
 // Cards written by hand have no uid until a board save gives them one, so their title stands in.
@@ -155,13 +155,16 @@ export function BriefingOverlay({ pagePath, onClose }: { pagePath: string; onClo
 
           <div className="flex items-center gap-2">
             {node && (
-              <div aria-label="Briefing scope" className="inline-flex gap-0.5 rounded-full border-[1.5px] border-chrome-edge bg-chrome p-0.5 backdrop-blur-md" role="group">
-                {(['all', 'here'] as const).map((value) => (
-                  <button key={value} aria-pressed={scope === value} className={pillToggle(scope === value)} onClick={() => setScope(value)} type="button">
-                    {value === 'all' ? 'All projects' : onBoard ? 'This board' : 'This page'}
-                  </button>
-                ))}
-              </div>
+              <SegmentedPill
+                ariaLabel="Briefing scope"
+                className="border-chrome-edge bg-chrome backdrop-blur-md"
+                onChange={setScope}
+                options={[
+                  { value: 'all' as const, label: 'All projects' },
+                  { value: 'here' as const, label: onBoard ? 'This board' : 'This page' },
+                ]}
+                value={scope}
+              />
             )}
             <button
               aria-label="Close briefing"

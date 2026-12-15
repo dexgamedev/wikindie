@@ -33,7 +33,7 @@ export const only = (action: () => void) => (event: ReactMouseEvent) => {
 
 /** Sheets hug their content: one column for a couple of cards, three only when there are enough to fill them. */
 export function sheetLayout(count: number) {
-  if (count <= 2) return { width: 'max-w-xl', grid: 'grid-cols-1' }
+  if (count <= 2) return { width: 'max-w-2xl', grid: 'grid-cols-1' }
   if (count <= 6) return { width: 'max-w-3xl', grid: 'sm:grid-cols-2' }
   return { width: 'max-w-5xl', grid: 'sm:grid-cols-2 lg:grid-cols-3' }
 }

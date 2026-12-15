@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cardKey, plainText, type IndexedCard } from './boardModel'
-import { cardOpenProps, CardPeople, openableCard, pillToggle, QueueActions, Sheet, sheetLayout, TaskChips, type QueueMoves } from './parts'
+import { SegmentedPill } from '../../ui/SegmentedPill'
+import { cardOpenProps, CardPeople, openableCard, QueueActions, Sheet, sheetLayout, TaskChips, type QueueMoves } from './parts'
 
 const pageSize = 12
 
@@ -53,13 +54,20 @@ export function QueueSheet({ queued, initialTab, showAssignees, movesFor, onOpen
       width={layout.width}
       toolbar={
         <>
-          <div aria-label="Queue" className="inline-flex flex-wrap gap-0.5 rounded-full border-[1.5px] border-edge bg-card p-0.5" role="group">
-            {[{ columnIndex: 'all' as const, title: 'All', count: queued.length }, ...tabs].map((entry) => (
-              <button key={entry.columnIndex} aria-pressed={tab === entry.columnIndex} className={pillToggle(tab === entry.columnIndex)} onClick={() => { setTab(entry.columnIndex); setPage(0) }} type="button">
-                {entry.title} <span className="font-mono text-[10px] opacity-70">{entry.count}</span>
-              </button>
-            ))}
-          </div>
+          <SegmentedPill
+            ariaLabel="Queue"
+            className="flex-wrap"
+            onChange={(next) => { setTab(next); setPage(0) }}
+            options={[{ columnIndex: 'all' as const, title: 'All', count: queued.length }, ...tabs].map((entry) => ({
+              value: entry.columnIndex,
+              label: (
+                <>
+                  {entry.title} <span className="font-mono text-[10px] opacity-70">{entry.count}</span>
+                </>
+              ),
+            }))}
+            value={tab}
+          />
           <label className="flex items-center gap-1.5 rounded-full border-[1.5px] border-edge bg-input px-3 focus-within:border-accent">
             <Search size={12} className="text-text-muted" />
             <input aria-label="Search queued" className="w-32 bg-transparent py-1 text-xs text-text outline-none placeholder:text-text-muted sm:w-40" onChange={(event) => { setQuery(event.target.value); setPage(0) }} placeholder="Search..." value={query} />

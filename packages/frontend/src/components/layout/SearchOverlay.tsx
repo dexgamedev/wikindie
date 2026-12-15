@@ -7,6 +7,7 @@ import { useFilesStore, usePinnedPagesStore } from '../../lib/store'
 import { compileSearchRegex } from '../../lib/taskFilters'
 import { ctaButton } from '../ui/Button'
 import { PageIcon } from '../ui/PageIcon'
+import { SegmentedPill } from '../ui/SegmentedPill'
 
 const iconButton = 'grid size-9 shrink-0 place-items-center rounded-full text-text-muted transition hover:bg-accent/10 hover:text-text'
 
@@ -273,19 +274,17 @@ export function NewPageForm({ parentPath, onDone }: { parentPath?: string; onDon
 
   return (
     <form onSubmit={submit}>
-      <div className="mb-2 grid grid-cols-2 gap-1 rounded-full border-[1.5px] border-edge bg-surface p-0.5 text-xs" role="group" aria-label="Type">
-        {(['page', 'board'] as const).map((option) => (
-          <button
-            key={option}
-            aria-pressed={type === option}
-            className={`flex items-center justify-center gap-1.5 rounded-full py-1 font-semibold transition ${type === option ? 'bg-text text-content' : 'text-text-muted hover:text-text'}`}
-            onClick={() => setType(option)}
-            type="button"
-          >
-            <PageIcon icon={option} /> {option === 'page' ? 'Page' : 'Board'}
-          </button>
-        ))}
-      </div>
+      <SegmentedPill
+        ariaLabel="Type"
+        buttonClassName="flex-1 justify-center py-1"
+        className="mb-2 flex w-full bg-surface"
+        onChange={setType}
+        options={[
+          { value: 'page' as const, label: <><PageIcon icon="page" /> Page</> },
+          { value: 'board' as const, label: <><PageIcon icon="board" /> Board</> },
+        ]}
+        value={type}
+      />
       <input
         autoFocus
         className="w-full rounded-xl border-[1.5px] border-edge bg-input px-3 py-2 text-sm text-text outline-none focus:border-accent"
