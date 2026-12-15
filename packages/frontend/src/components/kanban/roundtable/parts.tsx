@@ -5,6 +5,7 @@ import type { KanbanCard } from '../../../lib/api'
 import { priorityColor, priorityLabel } from '../../../lib/priority'
 import { AgentBadge, cardAgentName } from '../../ui/AgentBadge'
 import { AssigneeStack } from '../../ui/AssigneeBadges'
+import { DueBadge } from '../../ui/DueBadge'
 import { ZoneHeader } from '../../ui/ZoneHeader'
 
 export const actionButton = 'inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-edge bg-card px-2.5 py-0.5 font-mono text-[11px] font-bold text-text transition hover:border-text hover:bg-text hover:text-content'
@@ -70,10 +71,11 @@ export function QueueActions({ onPromote, onStart, onDefer }: QueueMoves) {
 }
 
 // ID, bug and priority chips for a task, in one mono row. Renders nothing for a task with none, so it never leaves an empty line.
-export function TaskChips({ card, children }: { card: KanbanCard; children?: ReactNode }) {
-  if (!card.id && card.type !== 'bug' && !card.priority && !children) return null
+export function TaskChips({ card, hideDue = false, children }: { card: KanbanCard; hideDue?: boolean; children?: ReactNode }) {
+  const showDue = !hideDue && !card.archived && Boolean(card.dueAt)
+  if (!card.id && card.type !== 'bug' && !card.priority && !showDue && !children) return null
   return (
-    <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px]">
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-[11px]">
       {card.id && <span className="shrink-0 font-semibold text-text-link">{card.id}</span>}
       {card.type === 'bug' && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-danger/50 bg-danger/12 px-1.5 py-px font-bold text-danger">
@@ -86,6 +88,7 @@ export function TaskChips({ card, children }: { card: KanbanCard; children?: Rea
           {card.priority}
         </span>
       )}
+      <DueBadge dueAt={card.dueAt} hidden={hideDue || card.archived} />
       {children}
     </span>
   )

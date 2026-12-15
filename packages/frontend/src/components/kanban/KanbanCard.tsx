@@ -8,6 +8,7 @@ import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu'
 import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
 import { AssigneeStack } from '../ui/AssigneeBadges'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
+import { DueBadge } from '../ui/DueBadge'
 import { PageIcon } from '../ui/PageIcon'
 import { formatShortAge } from '../../lib/age'
 import { KanbanCardDialog } from './KanbanCardDialog'
@@ -109,10 +110,11 @@ export function KanbanCard({
         <div className="flex items-start gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="block min-w-0 text-left text-sm text-text">
-              {(card.id || card.archived || labels.length > 0) && (
-                <span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-text-muted">
+              {(card.id || card.archived || labels.length > 0 || (card.dueAt && columnStatus !== 'done')) && (
+                <span className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-text-muted">
                   {card.id && <span className="font-semibold text-text-link">{card.id}</span>}
                   {card.archived && <span>archived</span>}
+                  <DueBadge dueAt={card.dueAt} hidden={card.archived || columnStatus === 'done'} />
                   {labels.slice(0, 3).map((label) => <span key={label}>#{label}</span>)}
                   {labels.length > 3 && <span>+{labels.length - 3}</span>}
                 </span>

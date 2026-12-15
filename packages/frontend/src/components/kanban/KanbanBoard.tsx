@@ -14,6 +14,7 @@ import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
 import { AssigneeStack } from '../ui/AssigneeBadges'
 import { Button } from '../ui/Button'
 import { CardTypeIcon } from '../ui/CardTypeIcon'
+import { DueBadge } from '../ui/DueBadge'
 import { IconPicker } from '../ui/IconPicker'
 import { PageIcon } from '../ui/PageIcon'
 import { ZoneRule, zoneTitle } from '../ui/ZoneHeader'
@@ -750,6 +751,7 @@ function KanbanTableView({
                           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                             {card.id && <span className="shrink-0 font-mono text-[11px] font-semibold text-text-link">{card.id}</span>}
                             <span className="min-w-0 font-display text-sm font-bold leading-snug text-text-heading [overflow-wrap:anywhere]">{card.title}</span>
+                            <DueBadge dueAt={card.dueAt} hidden={card.archived || rank === 3} />
                             {card.archived && <span className="font-mono text-[10px] uppercase tracking-wider text-text-muted">Archived</span>}
                             {!!card.comments?.length && <span className="font-mono text-[11px] text-text-muted">{card.comments.length} note{card.comments.length === 1 ? '' : 's'}</span>}
                           </span>

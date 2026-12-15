@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, X } from 'lucide-react'
+import { Bot, Calendar, X } from 'lucide-react'
 import type { CardPriority, CardType, KanbanCard as Card, KanbanColumn, TaskComment } from '../../lib/api'
 import { cardTypeLabel, cardTypeOptions } from '../../lib/cardType'
+import { addDaysLocal, dueQuickPicks, joinDueAt, splitDueAt } from '../../lib/dueDate'
 import { isDoneColumn } from '../../lib/kanban'
 import { priorityColor } from '../../lib/priority'
 import { useGuestMode } from '../../lib/store'
@@ -97,6 +98,7 @@ export function KanbanCardDialog({
   const [agent, setAgent] = useState(card.agent ?? card.startedBy ?? '')
   const [editingAgent, setEditingAgent] = useState(false)
   const [priority, setPriority] = useState<CardPriority | undefined>(card.priority)
+  const [dueAt, setDueAt] = useState<string | undefined>(card.dueAt)
   const [cardType, setCardType] = useState<CardType>(card.type ?? 'task')
   const [assignees, setAssignees] = useState<string[]>(card.assignees ?? [])
   const [labels, setLabels] = useState<string[]>(card.labels ?? [])
@@ -126,6 +128,7 @@ export function KanbanCardDialog({
     setAgent(card.agent ?? card.startedBy ?? '')
     setEditingAgent(false)
     setPriority(card.priority)
+    setDueAt(card.dueAt)
     setCardType(card.type ?? 'task')
     setAssignees(card.assignees ?? [])
     setLabels(card.labels ?? [])
@@ -187,6 +190,7 @@ export function KanbanCardDialog({
       summary: summary.trim() || undefined,
       agent: agent.trim() || undefined,
       priority,
+      dueAt,
       type: cardType,
       assignees,
       labels: nextLabels,
@@ -423,6 +427,72 @@ export function KanbanCardDialog({
             )}
           </div>
           {labelError && <p className="mt-1.5 text-xs text-danger">{labelError}</p>}
+
+          {/* Due date bar (themed SelectMenu quick-pick + wall-clock date & optional time) */}
+          {(editable || dueAt) && (() => {
+            const { date: dueDate, time: dueTime } = splitDueAt(dueAt)
+            const matchedQuick = dueDate ? dueQuickPicks.find((pick) => addDaysLocal(pick.days) === dueDate)?.value ?? '' : ''
+            const dateInputClass = 'min-h-7 rounded-full border-[1.5px] border-edge bg-input px-2.5 font-mono text-[11px] font-medium text-text outline-none transition focus:border-accent disabled:opacity-70'
+            return (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-text-muted">
+                  <Calendar size={12} className="text-accent" /> Due
+                </span>
+                {editable && (
+                  <SelectMenu
+                    ariaLabel="Due date shortcuts"
+                    buttonClassName="text-text-muted"
+                    onChange={(value) => {
+                      const pick = dueQuickPicks.find((item) => item.value === value)
+                      if (pick) setDueAt(joinDueAt(addDaysLocal(pick.days), dueTime))
+                    }}
+                    options={dueQuickPicks.map((pick) => ({ value: pick.value, label: pick.label }))}
+                    placeholder="Quick pick"
+                    value={matchedQuick}
+                  />
+                )}
+                <input
+                  aria-label="Due date"
+                  className={dateInputClass}
+                  disabled={!editable}
+                  onChange={(event) => {
+                    const date = event.target.value
+                    setDueAt(date ? joinDueAt(date, dueTime) : undefined)
+                  }}
+                  type="date"
+                  value={dueDate}
+                />
+                {(editable || dueTime) && (
+                  <input
+                    aria-label="Due time"
+                    className={dateInputClass}
+                    disabled={!editable}
+                    onChange={(event) => {
+                      const time = event.target.value.slice(0, 5)
+                      setDueAt(joinDueAt(dueDate || addDaysLocal(0), time))
+                    }}
+                    type="time"
+                    value={dueTime}
+                  />
+                )}
+                {editable && dueAt && (
+                  <button
+                    aria-label="Clear due date"
+                    className="inline-flex min-h-7 items-center gap-1 rounded-full border-[1.5px] border-edge bg-surface px-2.5 font-mono text-[11px] font-semibold text-text-muted transition hover:border-danger hover:text-danger"
+                    onClick={() => setDueAt(undefined)}
+                    type="button"
+                  >
+                    <X size={11} /> Clear
+                  </button>
+                )}
+                {dueTime && (
+                  <span className="w-full text-[11px] text-text-muted">
+                    Wall-clock time (same time shown for all viewers).
+                  </span>
+                )}
+              </div>
+            )
+          })()}
 
           {/* Agent question */}
           {card.waiting && (

@@ -8,6 +8,7 @@ import { findTreeNode, pageUrl } from '../../lib/paths'
 import { useFilesStore, useGuestMode } from '../../lib/store'
 import { AgentBadge, cardAgentName } from '../ui/AgentBadge'
 import { AssigneeStack } from '../ui/AssigneeBadges'
+import { DueBadge } from '../ui/DueBadge'
 import { SegmentedPill } from '../ui/SegmentedPill'
 import { ZoneRule, zoneTitle } from '../ui/ZoneHeader'
 
@@ -246,8 +247,11 @@ export function BriefingOverlay({ pagePath, onClose }: { pagePath: string; onClo
                           <Age iso={task.startedAt} />
                         </span>
                         <Title task={task} />
-                        <span className="mt-auto flex min-w-0 items-center justify-between gap-2 pt-0.5">
-                          <BoardPill title={task.boardTitle} />
+                        <span className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <BoardPill title={task.boardTitle} />
+                            <DueBadge dueAt={task.dueAt} hidden={task.archived} />
+                          </span>
                           <AssigneeStack assignees={task.assignees} size="size-5" />
                         </span>
                       </Link>

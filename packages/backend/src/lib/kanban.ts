@@ -4,6 +4,8 @@ export type CardPriority = 'high' | 'medium' | 'low'
 export type CardType = 'task' | 'bug'
 export type KanbanColumnStatus = 'backlog' | 'next' | 'in_progress' | 'done' | 'custom'
 
+const dueAtPattern = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$/
+
 export interface TaskComment {
   id: string
   author?: string
@@ -46,6 +48,7 @@ export interface KanbanCard {
   description?: string
   comments?: TaskComment[]
   priority?: CardPriority
+  dueAt?: string
   type?: CardType
   assignees: string[]
   labels: string[]
@@ -334,12 +337,13 @@ export function isReservedLabelName(label: string) {
   return reservedLabelNames.has(label.trim().toLowerCase())
 }
 
-function parseMetadataBlock(raw: string): { priority?: CardPriority; type?: CardType; assignees: string[]; labels: string[]; archived?: boolean } | null {
+function parseMetadataBlock(raw: string): { priority?: CardPriority; type?: CardType; dueAt?: string; assignees: string[]; labels: string[]; archived?: boolean } | null {
   const tokens = raw.trim().split(/\s+/).filter(Boolean)
   if (!tokens.length) return null
 
   let priority: CardPriority | undefined
   let type: CardType | undefined
+  let dueAt: string | undefined
   const assignees: string[] = []
   const labels: string[] = []
   let archived = false
@@ -359,6 +363,14 @@ function parseMetadataBlock(raw: string): { priority?: CardPriority; type?: Card
     const priorityMatch = token.match(/^#(high|medium|low)$/i)
     if (priorityMatch) {
       priority = priorityMatch[1].toLowerCase() as CardPriority
+      continue
+    }
+
+    const dueAtMatch = token.match(/^due:(.+)$/)
+    if (dueAtMatch) {
+      const normalized = normalizeDueAt(dueAtMatch[1])
+      if (!normalized) return null   // not valid metadata -> stays in the title, nothing is lost
+      dueAt = normalized
       continue
     }
 
@@ -389,15 +401,17 @@ function parseMetadataBlock(raw: string): { priority?: CardPriority; type?: Card
     return null
   }
 
-  return { priority, type, assignees, labels, archived: archived || undefined }
+  return { priority, type, dueAt, assignees, labels, archived: archived || undefined }
 }
 
 function uniqueLabels(labels: string[]) {
   return [...new Set(labels.map((label) => label.trim().toLowerCase()).filter((label) => label && !isReservedLabelName(label)))]
 }
 
-function parseCardTags(raw: string): { title: string; priority?: CardPriority; type?: CardType; assignees: string[]; labels: string[]; archived?: boolean } {
-  const trimmed = raw.trim()
+function parseCardTags(raw: string) {
+  const trimmed = raw
+    .replace(/\bdue:(\d{4}-\d{2}-\d{2})[ \t]+(\d{2}:\d{2})/g, 'due:$1T$2') // "due:2026-12-09 17:00" -> T form
+    .trim()
   if (!trimmed) return { title: '', assignees: [], labels: [] }
 
   // Prefer double-space separator for explicit metadata blocks.
@@ -407,7 +421,7 @@ function parseCardTags(raw: string): { title: string; priority?: CardPriority; t
     if (separator.index === undefined) continue
     const title = trimmed.slice(0, separator.index).trimEnd()
     const metadata = parseMetadataBlock(trimmed.slice(separator.index + separator[0].length))
-    if (title && metadata) return { title, ...metadata, labels: uniqueLabels(metadata.labels) }
+    if (title && metadata) return { title, ...metadata, labels: uniqueLabels(metadata.labels), dueAt: metadata.dueAt }
   }
 
   // Fallback: try trailing single-space tokens when they form a valid metadata-only run.
@@ -415,6 +429,7 @@ function parseCardTags(raw: string): { title: string; priority?: CardPriority; t
   let tokensConsumed = 0
   let priority: CardPriority | undefined
   let type: CardType | undefined
+  let dueAt: string | undefined
   const assignees: string[] = []
   const labels: string[] = []
   let archived = false
@@ -423,6 +438,7 @@ function parseCardTags(raw: string): { title: string; priority?: CardPriority; t
     if (!block) break
     if (block.priority) priority = block.priority
     if (block.type) type = block.type
+    if (block.dueAt) dueAt = block.dueAt
     if (block.assignees.length) assignees.unshift(...block.assignees)
     if (block.labels.length) labels.unshift(...block.labels)
     if (block.archived) archived = true
@@ -430,10 +446,10 @@ function parseCardTags(raw: string): { title: string; priority?: CardPriority; t
   }
   if (tokensConsumed > 0) {
     const title = tokens.slice(0, tokens.length - tokensConsumed).join(' ')
-    if (title) return { title, priority, type, assignees, labels: uniqueLabels(labels), archived: archived || undefined }
+    if (title) return { title, priority, type, dueAt, assignees, labels: uniqueLabels(labels), archived: archived || undefined }
   }
 
-  return { title: trimmed, assignees: [], labels: [] }
+  return { title: trimmed, assignees: [], labels: [], dueAt: undefined }
 }
 
 function parseCardText(raw: string): KanbanCard {
@@ -522,6 +538,7 @@ function normalizeCard(card: KanbanCard): KanbanCard {
   const description = typeof card.description === 'string' ? card.description.trimEnd() : undefined
   const comments = normalizeComments(card.comments)
   const priority = card.priority === 'high' || card.priority === 'medium' || card.priority === 'low' ? card.priority : undefined
+  const dueAt = normalizeDueAt(card.dueAt)
   const type = card.type === 'task' || card.type === 'bug' ? card.type : undefined
   const assignees = Array.isArray(card.assignees) ? card.assignees.map((assignee) => String(assignee).trim()).filter(Boolean) : []
   const labels = Array.isArray(card.labels) ? uniqueLabels(card.labels.map(String).filter((label) => labelPattern.test(label))) : []
@@ -533,6 +550,7 @@ function normalizeCard(card: KanbanCard): KanbanCard {
     description: description || undefined,
     comments: comments.length ? comments : undefined,
     priority,
+    dueAt,
     type,
     assignees,
     labels,
@@ -712,6 +730,21 @@ export function normalizeKanbanBoard(
   }
 }
 
+export function normalizeDueAt(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const m = dueAtPattern.exec(value.trim())
+  if (!m) return undefined
+  const [, y, mo, d, hh, mm] = m
+
+  // reject 2026-02-30 etc. (UTC so DST can't shift the day)
+  const t = new Date(Date.UTC(+y, +mo - 1, +d))
+  if (t.getUTCFullYear() !== +y || t.getUTCMonth() !== +mo - 1 || t.getUTCDate() !== +d) return undefined
+
+  if (hh === undefined) return `${y}-${mo}-${d}`          // format 1: date only
+  if (+hh > 23 || +mm > 59) return undefined
+  return `${y}-${mo}-${d}T${hh}:${mm}`                    // format 2: canonical, no seconds
+}
+
 function formatDescription(description: string | undefined) {
   const clean = description?.trimEnd()
   if (!clean) return []
@@ -734,6 +767,7 @@ export function serializeKanban(board: KanbanBoard) {
             card.priority ? `#${card.priority}` : '',
             card.type === 'bug' ? '!bug' : '',
             card.archived ? '!archived' : '',
+            card.dueAt ? `due:${card.dueAt}` : '',
           ]
             .filter(Boolean)
             .join(' ')
@@ -741,6 +775,7 @@ export function serializeKanban(board: KanbanBoard) {
             `- ${card.id ? `[${card.id}] ` : ''}${card.title}${tagSuffix ? `  ${tagSuffix}` : ''}`,
             ...formatCardUid(card.uid),
             ...formatDescription(card.description),
+            // ...(card.dueAt ? [`due:${card.dueAt}`] : []),
           ]
         }),
       ].join('\n'),
@@ -787,3 +822,4 @@ export function findKanbanComment(board: KanbanBoard, commentId: string) {
   }
   return null
 }
+

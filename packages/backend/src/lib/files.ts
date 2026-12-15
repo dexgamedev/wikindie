@@ -76,6 +76,7 @@ export interface TaskInfo {
   description?: string
   comments?: TaskComment[]
   priority?: CardPriority
+  dueAt?: string
   type?: CardType
   assignees: string[]
   labels: string[]
@@ -477,6 +478,7 @@ function summarizeBoardWithTasks(pagePath: string, file: MarkdownFile): { summar
       description: card.description,
       comments: card.comments,
       priority: card.priority,
+      dueAt: card.dueAt,
       type: card.type,
       assignees: [...card.assignees],
       labels: [...card.labels],
