@@ -52,14 +52,14 @@ function DiegeticColumn({
   children: ReactNode
 }) {
   return (
-    <section aria-label={title} className={`flex min-h-0 min-w-0 flex-col gap-3 ${className}`}>
+    <section aria-label={title} className={`flex min-w-0 flex-col gap-3 lg:min-h-0 ${className}`}>
       <div className="flex shrink-0 items-center gap-2.5 border-b border-border/80 pb-2">
         <span aria-hidden className={`size-2 shrink-0 rounded-full ${dot}`} />
         <h3 className={zoneTitle}>{title}</h3>
         <ZoneRule />
         <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-text-muted">{count}</span>
       </div>
-      <div className="workspace-scroll min-h-0 flex-1 overflow-y-auto px-1 pb-2 pt-1.5">
+      <div className="workspace-scroll flex-1 px-1 pb-2 pt-1.5 lg:min-h-0 lg:overflow-y-auto">
         {children}
       </div>
     </section>

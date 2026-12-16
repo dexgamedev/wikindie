@@ -106,7 +106,7 @@ const HERO_PAGE = process.env.WIKINDIE_HERO_PAGE || (isShowcase ? 'Wikindie' : '
 const BOARD_PAGE = process.env.WIKINDIE_BOARD_PAGE || (isShowcase ? 'Wikindie/Roadmap' : 'Workspace/Planning/Portfolio Board')
 const pagePath = (p) => `/page/${p.split('/').map(encodeURIComponent).join('/')}`
 
-const DESKTOP = { width: 1920, height: 1080 }
+const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 414, height: 896 }
 
 // `unauth: true` shots run in a fresh context with no session injected, so
@@ -119,15 +119,22 @@ const clearLoginInputs = async (page) => {
   await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur()).catch(() => {})
 }
 
+const openBriefing = async (page) => {
+  await page.getByLabel('Briefing', { exact: true }).first().click()
+  await page.mouse.move(720, 890)
+  await page.waitForTimeout(700)
+}
+
 /** @type {Array<{ name: string, path: string, auth: boolean, unauth?: boolean, viewport: { width: number, height: number }, settle?: number, prepare?: (page: any) => Promise<void> }>} */
 const SHOTS = [
   { name: 'login',           path: '/login',              auth: false, unauth: true, viewport: DESKTOP, prepare: clearLoginInputs },
-  { name: 'hero-page',       path: pagePath(HERO_PAGE),   auth: false, viewport: DESKTOP },
-  { name: 'kanban-roadmap',  path: pagePath(BOARD_PAGE),  auth: false, viewport: DESKTOP },
-  { name: 'welcome',         path: '/',                   auth: true,  viewport: DESKTOP },
-  { name: 'connect-ai',      path: '/admin?tab=ai',       auth: true,  viewport: DESKTOP },
-  { name: 'mobile-page',     path: pagePath(HERO_PAGE),   auth: false, viewport: MOBILE },
-  { name: 'mobile-kanban',   path: pagePath(BOARD_PAGE),  auth: false, viewport: MOBILE },
+  { name: 'atlas',           path: '/',                   auth: true,  viewport: DESKTOP },
+  { name: 'page',            path: pagePath(HERO_PAGE),   auth: false, viewport: DESKTOP },
+  { name: 'board',           path: pagePath(BOARD_PAGE),  auth: false, viewport: DESKTOP },
+  { name: 'briefing',        path: '/',                   auth: true,  viewport: DESKTOP, prepare: openBriefing },
+  { name: 'connect',         path: '/connect',            auth: true,  viewport: DESKTOP },
+  { name: 'mobile-atlas',    path: '/',                   auth: true,  viewport: MOBILE },
+  { name: 'mobile-board',    path: pagePath(BOARD_PAGE),  auth: false, viewport: MOBILE },
 ]
 
 async function applyTheme(page) {

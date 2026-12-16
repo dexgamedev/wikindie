@@ -5,7 +5,7 @@
     </td>
     <td align="right">
       <h1>Wikindie</h1>
-      <h3 style="margin-top: -10px;">Your wiki. Your files. Your AI.</h3>
+      <h3 style="margin-top: -10px;">The best UI is no UI.</h3>
     </td>
   </tr>
 </table>
@@ -14,33 +14,39 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/dexgamedev/wikindie?style=flat&logo=github)](https://github.com/dexgamedev/wikindie)
 
-A self-hosted, MCP-native Markdown wiki and kanban for indie devs and small teams. One container, one folder of `.md` files, no database.
+A self-hosted Markdown wiki and kanban for indie devs, small teams, and the agents that work with them. One container, one folder of `.md` files, no database.
 
 [Live showcase](https://wikindie.dexgamedev.com) · [Docker quickstart](#try-it-in-60-seconds) · [Connect your AI](#connect-your-ai-in-30-seconds) · [Follow progress](https://wikindie.dexgamedev.com/page/Wikindie/Roadmap)
 
-![Wikindie page view](assets/screenshots/hero-page.png)
+![The Atlas: every project on one map](assets/screenshots/atlas.png)
 
 > One self-hosted container for the indie dev who does not want five different apps to run a small project.
 
 Wikindie is a no-database wiki and lightweight kanban board for solo builders, tiny teams, and small organizations. Keep your product notes, specs, meeting notes, personal backlog, and delivery board in one place, stored as plain Markdown files you can back up, edit, diff, and move around like normal files.
 
-It is also **agent-native**: a built-in MCP server lets Claude Code, Cursor, OpenCode, or Claude Desktop read, edit, and reorganize your workspace directly. Same Markdown files the UI shows, no scraping, no glue scripts.
+It is also **agent-native**: a built-in MCP server lets Claude Code, Codex, Gemini, OpenCode, or any other MCP client read, edit, and reorganize your workspace directly. Same Markdown files the UI shows, no scraping, no glue scripts.
 
 ## Why Wikindie
 
+- **Less UI, less overhead.** The interface stays out of the way until you need it. Zoom into a page to open it, zoom out to leave, press `Ctrl+K` to jump anywhere, and press `C` on a board to save a thought.
+- **Ready for agents.** Agents pick up tasks, ask you when they are stuck, and ship. You see who is working on what, and answer from the board.
 - **Plain `.md` files on disk.** Your workspace is a folder. `grep` it, `git` it, back it up by copying. If Wikindie disappears tomorrow, your wiki still opens in any text editor.
 - **MCP-native, not bolted on.** One config line connects an AI agent to your workspace: pages, boards, frontmatter, comments, and all.
 - **One container, no SaaS.** Self-host on a $5 VPS, share with a tiny team, or publish a read-only space to the world.
 
 ## See it work
 
-| Pages | Kanban | Connect AI |
-| --- | --- | --- |
-| ![Page view](assets/screenshots/hero-page.png) | ![Kanban board](assets/screenshots/kanban-roadmap.png) | ![AI connect](assets/screenshots/connect-ai.png) |
+| Board: agents at work | Briefing: every project in one look |
+| --- | --- |
+| ![Board with active agents and a question to answer](assets/screenshots/board.png) | ![Briefing](assets/screenshots/briefing.png) |
 
-| Sign in | On mobile (pages) | On mobile (kanban) |
+| Page | Connect MCP |
+| --- | --- |
+| ![Page view](assets/screenshots/page.png) | ![Connect MCP](assets/screenshots/connect.png) |
+
+| Sign in | Atlas on mobile | Board on mobile |
 | --- | --- | --- |
-| ![Login screen](assets/screenshots/login.png) | ![Mobile page view](assets/screenshots/mobile-page.png) | ![Mobile kanban](assets/screenshots/mobile-kanban.png) |
+| ![Sign in screen](assets/screenshots/login.png) | ![Atlas on mobile](assets/screenshots/mobile-atlas.png) | ![Board on mobile](assets/screenshots/mobile-board.png) |
 
 The live showcase at [wikindie.dexgamedev.com](https://wikindie.dexgamedev.com) is itself a Wikindie instance running in public read-only mode, with its own Roadmap board as the live source of truth.
 
@@ -77,28 +83,35 @@ For Docker Compose, reverse proxies, and production hardening, see [Self-hosting
 
 ## Connect your AI in 30 seconds
 
-After you generate an API key in **Account menu → Connect to AI**, add Wikindie as an MCP server to Claude Code:
+After you generate an API key in **Account menu → Connect MCP**, add Wikindie as an MCP server to Claude Code:
 
 ```bash
 claude mcp add wikindie -t http https://your-wikindie.example.com/mcp \
   --header "Authorization: Bearer wk_YOUR_API_KEY"
 ```
 
-That is the entire setup. Open Claude Code in any project and the `wikindie` MCP tools are available globally. Cursor, OpenCode, and Claude Desktop are supported too, with the UI auto-generating connection snippets for each (your key already filled in).
+That is the entire setup. Open Claude Code in any project and the `wikindie` MCP tools are available globally. The same screen has ready-made snippets for Codex, Gemini (Antigravity), and OpenCode, plus generic HTTP and stdio configs for any other client.
 
 The agent sees the same workspace you do: pages, sections, kanban cards, frontmatter, labels, priorities, comments. Stable page IDs in frontmatter survive renames so agent references don't break mid-session. Drop an `_AGENT.md` at the root of `SPACE_DIR` and every connecting client gets the same workspace-level instructions.
 
 ## Features
 
+- **Atlas.** The whole workspace as a map. Zoom in to enter a page, zoom out to leave it.
+- **Agentic board view.** What is next, which agents are active, and their questions, answered inline.
+- **Briefing.** Who needs help, what is being worked on, and what shipped, across every project.
+- **Keyboard first.** `Ctrl+K` to search and jump, `C` on a board to capture a thought.
+- **Agent memory.** Agents store decisions and logs with `remember` and find them with `recall`, so your pages stay clean.
 - **Markdown pages on disk.** Each page is a file, not a database row.
 - **Nested page tree** with drag-and-drop moves and stable `id: pg_...` frontmatter references.
 - **Modular page sections** stored as separate Markdown files, composed via frontmatter.
-- **Kanban boards** serialized as plain Markdown bullet lists, with columns, cards, labels, priorities, archive, task comments, and table view.
+- **Kanban boards** serialized as plain Markdown bullet lists, with columns, cards, labels, priorities, due dates, archive, task comments, and table view.
 - **MCP server** at `/mcp` (Streamable HTTP) plus a stdio bridge for desktop clients.
 - **Workspace agent instructions** via `_AGENT.md` for repo-wide AI house rules.
 - **HTTP API** for pages, sections, frontmatter, boards, tasks, and comments.
 - **Public read-only mode** for sharing a workspace as a public site.
 - **Role-based access** for admin, editor, and readonly. Revocable `wk_`-prefixed API keys.
+- **Attachments** stored as files inside the workspace folder.
+- **Light and dark themes.**
 - **Realtime UI.** Page and board changes push to connected clients over WebSocket.
 - **Docker image** that serves the built frontend from the backend on a single port.
 
@@ -233,7 +246,7 @@ Kanban boards are Markdown files with `kanban: true` frontmatter. Each `## Headi
 
 Wikindie exposes a Model Context Protocol server at `/mcp`. Initial MCP auth uses existing `wk_` API keys as bearer tokens; OAuth is out of scope for the first version.
 
-Use the **Connect to AI** menu entry to generate a personal API key and copy agent configuration snippets. Streamable HTTP clients connect directly:
+Use the **Connect MCP** menu entry to generate a personal API key and copy agent configuration snippets. Streamable HTTP clients connect directly:
 
 ```text
 http://localhost:3000/mcp
@@ -257,7 +270,7 @@ For clients that only support stdio MCP servers, build the backend and use the s
 }
 ```
 
-The MCP server exposes page/tree/search tools, page and section mutation tools, kanban task tools, task comment tools, workspace resources, and prompt templates. It also serves `_AGENT.md` from the workspace root as a workspace-level instructions resource. Use `readonly` keys for browsing and `editor` keys for agents that should update pages or boards.
+The MCP server exposes page/tree/search tools, page editing tools, kanban task tools (including claiming a task and asking the user a question), task comment tools, agent memory tools, workspace resources, and prompt templates. It also serves `_AGENT.md` from the workspace root as a workspace-level instructions resource. Use `readonly` keys for browsing and `editor` keys for agents that should update pages or boards.
 
 ## Project layout
 
@@ -279,7 +292,7 @@ scripts            Repository maintenance and screenshot scripts
 
 ## Status
 
-Active development, currently `0.6.x`. The live showcase at [wikindie.dexgamedev.com](https://wikindie.dexgamedev.com) runs the same image you can pull from GHCR. There is no automated test suite yet, so `npm run typecheck` and `npm run build` are the current verification commands.
+Active development, currently `0.9.x`. There is no automated test suite yet, so `npm run typecheck` and `npm run build` are the current verification commands.
 
 ## License
 

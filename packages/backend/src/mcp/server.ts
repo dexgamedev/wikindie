@@ -686,7 +686,7 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
         type: cardTypeSchema.optional(),
         assignees: z.array(z.string()).default([]).optional(),
         labels: z.array(z.string()).default([]).optional(),
-        agent: z.string().optional().describe('Agent identifier claiming or creating this task (e.g. claude, codex, cursor)'),
+        agent: z.string().optional().describe('Agent identifier claiming or creating this task (e.g. claude, codex, gemini)'),
       },
     },
     async ({ columnId, ...input }) => {
@@ -721,7 +721,7 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
         labels: z.array(z.string()).optional(),
         archived: z.boolean().optional(),
         summary: z.string().optional().nullable().describe('Short plain-language summary of what shipped'),
-        agent: z.string().optional().nullable().describe('Agent identifier working on this task (e.g. claude, codex, cursor). Pass null to clear.'),
+        agent: z.string().optional().nullable().describe('Agent identifier working on this task (e.g. claude, codex, gemini). Pass null to clear.'),
         columnId: z.string().optional().describe('Move task to this column'),
         index: z.number().int().min(0).optional().describe('Position within target column after move'),
       },
@@ -757,7 +757,7 @@ export function createWikindieMcpServer(user: SessionUser, instructions?: string
       inputSchema: {
         ...boardLocationSchema,
         taskId: z.string().min(1),
-        agent: z.string().optional().describe('Agent identifier (e.g. claude, codex, cursor). Defaults to X-Wikindie-Agent header or API key label.'),
+        agent: z.string().optional().describe('Agent identifier (e.g. claude, codex, gemini). Defaults to X-Wikindie-Agent header or API key label.'),
         force: z.boolean().default(false).optional().describe('Take over even if another agent is already working on the task'),
       },
     },

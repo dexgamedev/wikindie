@@ -1,4 +1,4 @@
-import { Braces, ChevronRight, Copy, KeyRound, MousePointerClick, PlugZap, RefreshCw, SquareTerminal, Trash2 } from 'lucide-react'
+import { Braces, ChevronRight, Code, Copy, KeyRound, PlugZap, RefreshCw, Sparkles, SquareTerminal, Trash2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, type ApiKeyRecord } from '../../lib/api'
@@ -25,12 +25,19 @@ const clientConfigs: ClientConfig[] = [
     snippet: (mcpUrl, key) => `claude mcp add wikindie -t http ${mcpUrl} --header "Authorization: Bearer ${key}"`,
   },
   {
-    id: 'cursor',
-    label: 'Cursor',
-    icon: MousePointerClick,
-    filePath: '.cursor/mcp.json',
+    id: 'codex',
+    label: 'Codex',
+    icon: Code,
+    filePath: '~/.codex/config.toml',
+    snippet: (mcpUrl, key) => `[mcp_servers.wikindie]\nurl = "${mcpUrl}"\nhttp_headers = { Authorization = "Bearer ${key}" }`,
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini (Antigravity)',
+    icon: Sparkles,
+    filePath: '~/.gemini/config/mcp_config.json',
     snippet: (mcpUrl, key) =>
-      JSON.stringify({ mcpServers: { wikindie: { url: mcpUrl, headers: { Authorization: `Bearer ${key}` } } } }, null, 2),
+      JSON.stringify({ mcpServers: { wikindie: { serverUrl: mcpUrl, headers: { Authorization: `Bearer ${key}` } } } }, null, 2),
   },
   {
     id: 'opencode',

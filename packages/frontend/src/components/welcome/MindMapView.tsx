@@ -791,44 +791,35 @@ export function MindMapView({
         )}
         <button
           aria-label={tooltipText}
-          className={`flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-full text-left transition-opacity duration-200 ${
-            isRoot ? 'justify-center px-5' : 'pl-4 pr-2.5'
-          } ${isDim ? 'opacity-40' : 'opacity-100'}`}
+          // Equal side columns center the title in the pill; a badge only pushes it left when a long title needs the room.
+          className={`grid size-full grid-cols-[minmax(1rem,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center rounded-full transition-opacity duration-200 ${
+            isDim ? 'opacity-40' : 'opacity-100'
+          }`}
           onClick={() => onNodeClick(node)}
           type="button"
         >
-          {isRoot && !hubNode ? (
-            <span className="text-[22px]" aria-hidden>
-              🗺️
-            </span>
-          ) : (
+          <span className="col-start-2 flex min-w-0 items-center gap-2.5">
             <PageIcon
-              icon={node.icon}
+              icon={isRoot && !hubNode ? '🗺️' : node.icon}
               fallback={node.kind === 'board' ? 'board' : 'page'}
-              className={`shrink-0 ${isRoot ? 'text-[23px]' : 'text-[20px]'}`}
+              className={`shrink-0 ${isRoot ? 'text-[24px]' : 'text-[20px]'}`}
             />
-          )}
-          <span className="truncate">{node.title}</span>
+            {/* Capitals sit slightly above the line center in this font. */}
+            <span className="relative top-[0.05em] truncate">{node.title}</span>
+          </span>
+          <span className="flex items-center justify-end gap-1.5 pl-2 pr-3">
+            {node.kind === 'board' && (
+              <span className="rounded-full border border-success/50 bg-card px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-success">
+                Board
+              </span>
+            )}
+            {branchy && (
+              <span className="flex h-7 items-center rounded-full border-[1.5px] border-edge bg-surface px-2.5 font-mono text-[12px] font-bold tabular-nums text-text-heading">
+                +{node.childCount}
+              </span>
+            )}
+          </span>
         </button>
-        {node.kind === 'board' && (
-          <span
-            className={`mr-3 shrink-0 rounded-full border border-success/50 bg-card px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-success transition-opacity duration-200 ${
-              isDim ? 'opacity-40' : 'opacity-100'
-            }`}
-          >
-            Board
-          </span>
-        )}
-        {branchy && (
-          <span
-            aria-label={`${node.childCount} pages inside`}
-            className={`mr-3 flex h-7 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-surface px-2.5 font-mono text-[12px] font-bold tabular-nums text-text-heading transition-opacity duration-200 ${
-              isDim ? 'opacity-40' : 'opacity-100'
-            }`}
-          >
-            +{node.childCount}
-          </span>
-        )}
         <span
           aria-hidden="true"
           className="pointer-events-none absolute left-1/2 top-[calc(100%+10px)] z-40 max-w-[260px] -translate-x-1/2 translate-y-0.5 truncate rounded-full border-[1.5px] border-chrome-edge bg-chrome px-3 py-1 font-sans text-[11px] font-semibold leading-none text-text-heading opacity-0 shadow-hard-sm backdrop-blur-md transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100"

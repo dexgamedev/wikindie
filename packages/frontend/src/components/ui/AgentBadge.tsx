@@ -17,11 +17,8 @@ function toneForAgent(name: string) {
   if (lower.includes('codex') || lower.includes('openai') || lower.includes('gpt')) {
     return agentTones[1]
   }
-  if (lower.includes('cursor') || lower.includes('copilot') || lower.includes('windsurf')) {
+  if (['gemini', 'antigravity', 'google', 'cursor', 'copilot', 'windsurf'].some((agent) => lower.includes(agent))) {
     return agentTones[2]
-  }
-  if (lower.includes('gemini') || lower.includes('antigravity') || lower.includes('google')) {
-    return agentTones[3]
   }
   let hash = 0
   for (let i = 0; i < lower.length; i += 1) hash = (hash * 31 + lower.charCodeAt(i)) >>> 0
