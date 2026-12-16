@@ -5,7 +5,7 @@
     </td>
     <td align="right">
       <h1>Wikindie</h1>
-      <h3 style="margin-top: -10px;">The best UI is no UI.</h3>
+      <h3 style="margin-top: -10px;">Lightning fast production.</h3>
     </td>
   </tr>
 </table>
